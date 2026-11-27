@@ -287,7 +287,7 @@ export default function Viewport({ config, floorSize, sceneItems, onSceneItemsCh
       t.rotation=0.3; t.center.set(0.5,0.5);
       floorMat.roughnessMap=t; floorMat.roughness=0.5; floorMat.needsUpdate=true;
     });
-    const FLOOR_H = 0.1;
+    const FLOOR_H = 0.075;   // platform thickness (was 0.1)
     // Rounded-edge platform (S.floor.bevel = 0 falls back to the old sharp box + outline)
     const BEVEL = S.floor.bevel;
     const edgeMat = new THREE.MeshStandardMaterial({ color: 0x151515, roughness: 0.45, metalness: 0.1 });
