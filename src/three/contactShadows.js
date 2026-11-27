@@ -6,7 +6,7 @@ import * as THREE from 'three';
 
 const FLOOR_Y = 0.004;          // just above the floor (grid is at 0.002)
 const MARGIN  = 0.12;           // how far the shadow spreads past the footprint (m)
-const OPACITY = 0.42;
+const OPACITY = 0.29;
 
 let sharedTex = null;
 function softRectTexture() {
