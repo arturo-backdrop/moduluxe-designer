@@ -2,7 +2,8 @@ import React, { useState, useCallback, useEffect, useRef } from 'react';
 import GraphicEditor from './components/GraphicEditor.jsx';
 import { opEnsureSet, opCleanup, opDetach, opAdd, faceKey, clearSavedImages } from './three/panelGraphics.js';
 import { CONFIG } from './config.js';
-import { useAutoSave, loadSavedProject, clearSavedProject } from './hooks/useAutoSave.js';
+import { useAutoSave, loadSavedProject, clearSavedProject, getActiveId, setActiveId, startNewSession, getRecents, allSavedImageIds } from './hooks/useAutoSave.js';
+import ResumeDialog from './components/ResumeDialog.jsx';
 import { loadModel } from './three/glbParser.js';
 import { toDisplay, fromDisplay } from './units.js';
 import { normalizeManifest } from './manifest.js';
@@ -200,29 +201,38 @@ function AppMain() {
       .catch(e => { console.warn('Catalog load failed:', e); setCatalogReady(true); });
   }, []);
 
-  // Restore from localStorage — runs once on mount
-  useEffect(() => {
-    const saved = loadSavedProject();
-    if (saved) {
-      setProjectName(saved.projectName || DEFAULT_STATE.projectName);
-      setFloorSize(saved.floorSize     || null);
-      setActivePreset(saved.activePreset || null);
-      setSceneItems(saved.sceneItems   || []);
-      if (saved.floorSize) setOnboardingDone(true);
-    }
+  // Sessions: a refresh keeps this tab's design silently; a NEW tab offers the recent designs.
+  const [resumeList, setResumeList] = useState(null);
+  const [sessionTick, setSessionTick] = useState(0);
+  const applySaved = useCallback((saved) => {
+    if (!saved) return;
+    setProjectName(saved.projectName || DEFAULT_STATE.projectName);
+    setFloorSize(saved.floorSize     || null);
+    setActivePreset(saved.activePreset || null);
+    setSceneItems(saved.sceneItems   || []);
+    if (saved.floorSize) setOnboardingDone(true);
   }, []);
+  useEffect(() => {
+    if (getActiveId()) { applySaved(loadSavedProject()); return; }   // refresh (or first visit in this tab)
+    const recents = getRecents();
+    if (recents.length) setResumeList(recents); else startNewSession();
+  }, [applySaved]);
+  const resumeContinue = useCallback((id) => {
+    setActiveId(id); applySaved(loadSavedProject()); setResumeList(null); setSessionTick(t => t + 1);
+  }, [applySaved]);
+  const resumeNew = useCallback(() => { startNewSession(); setResumeList(null); setSessionTick(t => t + 1); }, []);
 
   // Once catalog is ready, restore socket/toggle states from saved project
   const restoredRef = useRef(false);
   const restoreItemStatesRef = useRef(null);
   useEffect(() => {
-    if (!catalogReady || !glbsReady || restoredRef.current) return;
+    if (!catalogReady || !glbsReady || restoredRef.current || !getActiveId()) return;
     restoredRef.current = true;
     const saved = loadSavedProject();
     if (saved?.sceneItems?.length) {
       setTimeout(() => restoreItemStatesRef.current?.(saved.sceneItems), 100);
     }
-  }, [catalogReady, glbsReady]);
+  }, [catalogReady, glbsReady, sessionTick]);
 
   useAutoSave({ projectName, floorSize, activePreset, sceneItems });
 
@@ -330,7 +340,7 @@ function AppMain() {
       if (!window.confirm('Start a new design? Your current work will be cleared.')) return;
     }
     clearSavedProject();
-    clearSavedImages();
+    clearSavedImages(allSavedImageIds());
     setGfxEdit(null);
     setProjectName(DEFAULT_STATE.projectName);
     setFloorSize(null);
@@ -493,6 +503,10 @@ function AppMain() {
     });
     checkTourAction('drop_model');
   }, [pushHistory, checkTourAction]);
+
+  if (resumeList) {
+    return <ResumeDialog recents={resumeList} onContinue={resumeContinue} onNew={resumeNew} />;
+  }
 
   if (!catalogReady) {
     const { loaded, total } = loadProgress;

@@ -59,10 +59,18 @@ async function dbGet(id) {
     return rec || null;
   } catch (e) { return null; }
 }
-export async function clearSavedImages() {
-  images.forEach((im) => { try { im.tex.dispose(); } catch (e) { /* already gone */ } });
-  images.clear(); emit();
-  try { const db = await openDb(); await new Promise((r) => { const tx = db.transaction(STORE, 'readwrite'); tx.objectStore(STORE).clear(); tx.oncomplete = r; tx.onerror = r; }); db.close(); } catch (e) { /* nothing saved */ }
+/** Delete every saved graphic that no saved design uses any more (memory + this browser's IndexedDB). */
+export async function clearSavedImages(keepIds = new Set()) {
+  pruneImages(keepIds); emit();
+  try {
+    const db = await openDb();
+    await new Promise((r) => {
+      const tx = db.transaction(STORE, 'readwrite'), st = tx.objectStore(STORE), rq = st.getAllKeys();
+      rq.onsuccess = () => { rq.result.forEach((k) => { if (!keepIds.has(k)) st.delete(k); }); };
+      tx.oncomplete = r; tx.onerror = r;
+    });
+    db.close();
+  } catch (e) { /* nothing saved */ }
 }
 
 function makeTexture(canvas) {
