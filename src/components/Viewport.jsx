@@ -2,6 +2,7 @@ import React, { useEffect, useRef } from 'react';
 import * as THREE from 'three';
 import { OrbitControls } from 'three/examples/jsm/controls/OrbitControls.js';
 import { ensurePanel, isGraphicPanel, buildGraph, applyGraph, tickGraphics, graphSignature, faceKey, splitKey, canAdd, opUpdate, onImagesChanged, ensureImages, usedImageIds, setMaxTexture } from '../three/panelGraphics.js';
+import { createFloorSlab } from '../three/floorSlab.js';
 import { createContactShadows } from '../three/contactShadows.js';
 import { EXRLoader } from 'three/examples/jsm/loaders/EXRLoader.js';
 import { loadModel } from '../three/glbParser.js';
@@ -30,7 +31,7 @@ const S = {
   bg:   { top: 0xf7f7f7, bottom: 0xcccccc },   // near white (top) → gray (bottom)
   fog:  { color: 0xe1e1e1, density: 0.018 },    // midpoint of the gradient so the floor edge blends in
   ambient: 0.1, key: 1.5, fill: 0.12, rim: 0.1, top: 0.1, side: 0.12, hemi: 0.12,
-  floor: { roughness: 0.25, normalScale: 1.1, tiling: 2, tilingRough: 3.5 },
+  floor: { roughness: 0.25, normalScale: 1.1, tiling: 2, tilingRough: 3.5, bevel: 0.025 },  // bevel in m; 0 = old sharp box
   shadow: { size: 2048, radius: 8, bias: -0.0005, normalBias: 0.02, margin: 2.5 },
 };
 
@@ -287,17 +288,23 @@ export default function Viewport({ config, floorSize, sceneItems, onSceneItemsCh
       floorMat.roughnessMap=t; floorMat.roughness=0.5; floorMat.needsUpdate=true;
     });
     const FLOOR_H = 0.1;
-    const floor = new THREE.Mesh(new THREE.BoxGeometry(floorW, FLOOR_H, floorD), floorMat);
-    floor.position.y = -FLOOR_H / 2;
-    floor.receiveShadow = true; scene.add(floor);
+    // Rounded-edge platform (S.floor.bevel = 0 falls back to the old sharp box + outline)
+    const BEVEL = S.floor.bevel;
+    const edgeMat = new THREE.MeshStandardMaterial({ color: 0xe4e4e4, roughness: 0.38, metalness: 0.15 });
+    const floor = BEVEL > 0
+      ? new THREE.Mesh(createFloorSlab(floorW, floorD, FLOOR_H, BEVEL), [floorMat, edgeMat])
+      : new THREE.Mesh(new THREE.BoxGeometry(floorW, FLOOR_H, floorD), floorMat);
+    if (BEVEL > 0) floor.position.y = 0; else floor.position.y = -FLOOR_H / 2;
+    floor.receiveShadow = true; floor.castShadow = false; scene.add(floor);
 
-    // Floor border
-    const border = new THREE.LineSegments(
-      new THREE.EdgesGeometry(new THREE.BoxGeometry(floorW,FLOOR_H,floorD)),
-      new THREE.LineBasicMaterial({ color:0xaaaaaa, opacity:0.5, transparent:true })
-    );
-    border.position.y = -FLOOR_H / 2;
-    scene.add(border);
+    if (BEVEL <= 0) {
+      const border = new THREE.LineSegments(
+        new THREE.EdgesGeometry(new THREE.BoxGeometry(floorW,FLOOR_H,floorD)),
+        new THREE.LineBasicMaterial({ color:0xaaaaaa, opacity:0.5, transparent:true })
+      );
+      border.position.y = -FLOOR_H / 2;
+      scene.add(border);
+    }
 
     // Grid
     const grid = new THREE.GridHelper(Math.max(floorW,floorD)*3, 40, 0xbbbbbb, 0xbbbbbb);
