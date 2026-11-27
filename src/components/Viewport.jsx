@@ -290,7 +290,7 @@ export default function Viewport({ config, floorSize, sceneItems, onSceneItemsCh
     const FLOOR_H = 0.075;   // platform thickness (was 0.1)
     // Rounded-edge platform (S.floor.bevel = 0 falls back to the old sharp box + outline)
     const BEVEL = S.floor.bevel;
-    const edgeMat = new THREE.MeshStandardMaterial({ color: 0x757572, roughness: 0.45, metalness: 0.1 });
+    const edgeMat = new THREE.MeshStandardMaterial({ color: 0x626260, roughness: 0.45, metalness: 0.1 });
     const floor = BEVEL > 0
       ? new THREE.Mesh(createFloorSlab(floorW, floorD, FLOOR_H, BEVEL), [floorMat, edgeMat])
       : new THREE.Mesh(new THREE.BoxGeometry(floorW, FLOOR_H, floorD), floorMat);
