@@ -29,10 +29,18 @@ function softRectTexture() {
   return sharedTex;
 }
 
-export function createContactShadows(scene, itemGroup, { enabled = true } = {}) {
+export function createContactShadows(scene, itemGroup, { enabled = true, floorW = 0, floorD = 0 } = {}) {
   const decals = [];                         // { container, mesh }
   const geo = new THREE.PlaneGeometry(1, 1);
   const mat = new THREE.MeshBasicMaterial({ map: softRectTexture(), transparent: true, opacity: OPACITY, depthWrite: false, toneMapped: false });
+  // keep the shadows on the floor: clip them at the floor edges (floor is centered at the origin)
+  if (floorW > 0 && floorD > 0) {
+    const hw = floorW / 2, hd = floorD / 2;
+    mat.clippingPlanes = [
+      new THREE.Plane(new THREE.Vector3(-1, 0, 0), hw), new THREE.Plane(new THREE.Vector3(1, 0, 0), hw),
+      new THREE.Plane(new THREE.Vector3(0, 0, -1), hd), new THREE.Plane(new THREE.Vector3(0, 0, 1), hd),
+    ];
+  }
   mat.polygonOffset = true; mat.polygonOffsetFactor = -2; mat.polygonOffsetUnits = -2;
   const tmp = new THREE.Box3(), inv = new THREE.Matrix4(), local = new THREE.Matrix4(), rot = new THREE.Matrix4().makeRotationX(-Math.PI / 2);
 

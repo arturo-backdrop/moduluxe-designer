@@ -201,7 +201,7 @@ export default function Viewport({ config, floorSize, sceneItems, onSceneItemsCh
     const qs = new URLSearchParams(window.location.search);
     const TM = { reinhard: THREE.ReinhardToneMapping, aces: THREE.ACESFilmicToneMapping, agx: THREE.AgXToneMapping, none: THREE.NoToneMapping };
     renderer.toneMapping       = TM[qs.get('tm')] ?? THREE.ACESFilmicToneMapping;
-    renderer.toneMappingExposure = parseFloat(qs.get('exp')) || 0.85;
+    renderer.toneMappingExposure = parseFloat(qs.get('exp')) || 1.0;
     renderer.outputColorSpace  = THREE.SRGBColorSpace;
 
     // Background (no bloom, rendered before scene)
@@ -320,7 +320,8 @@ export default function Viewport({ config, floorSize, sceneItems, onSceneItemsCh
 
     // Item group
     const itemGroup = new THREE.Group();
-    const contactShadows = createContactShadows(scene, itemGroup, { enabled: qs.get('contact') !== '0' });
+    renderer.localClippingEnabled = true;     // lets the contact shadows be cut at the floor edge
+    const contactShadows = createContactShadows(scene, itemGroup, { enabled: qs.get('contact') !== '0', floorW: floorSize?.w || 6, floorD: floorSize?.d || 6 });
     scene.add(itemGroup);
 
     // Wall group (separate from itemGroup so raycasting is clean)
