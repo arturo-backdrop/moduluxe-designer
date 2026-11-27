@@ -29,9 +29,9 @@ function springEase(t) {
 const S = {
   bg:   { top: 0xf7f7f7, bottom: 0xcccccc },   // near white (top) → gray (bottom)
   fog:  { color: 0xe1e1e1, density: 0.018 },    // midpoint of the gradient so the floor edge blends in
-  ambient: 0.1, key: 1.5, fill: 0.2, rim: 0.1, top: 0.15, side: 0.20, hemi: 0.2,
+  ambient: 0.1, key: 1.5, fill: 0.12, rim: 0.1, top: 0.1, side: 0.12, hemi: 0.12,
   floor: { roughness: 0.25, normalScale: 1.1, tiling: 2, tilingRough: 3.5 },
-  shadow: { size: 2048, radius: 8, bias: -0.001 },
+  shadow: { size: 2048, radius: 8, bias: -0.0005, normalBias: 0.02, margin: 2.5 },
 };
 
 // ── Outline (view-space normal offset) ───────────────────────
@@ -197,11 +197,8 @@ export default function Viewport({ config, floorSize, sceneItems, onSceneItemsCh
     renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
     renderer.shadowMap.enabled = true;
     renderer.shadowMap.type    = THREE.PCFSoftShadowMap;
-    // Look test: the default can be compared in the preview with ?tm=reinhard|aces|agx|none, ?exp=1.0 and ?contact=0
-    const qs = new URLSearchParams(window.location.search);
-    const TM = { reinhard: THREE.ReinhardToneMapping, aces: THREE.ACESFilmicToneMapping, agx: THREE.AgXToneMapping, none: THREE.NoToneMapping };
-    renderer.toneMapping       = TM[qs.get('tm')] ?? THREE.ACESFilmicToneMapping;
-    renderer.toneMappingExposure = parseFloat(qs.get('exp')) || 1.0;
+    renderer.toneMapping       = THREE.ACESFilmicToneMapping;
+    renderer.toneMappingExposure = 1.0;
     renderer.outputColorSpace  = THREE.SRGBColorSpace;
 
     // Background (no bloom, rendered before scene)
@@ -248,10 +245,14 @@ export default function Viewport({ config, floorSize, sceneItems, onSceneItemsCh
     const key = new THREE.DirectionalLight(0xffffff, S.key);
     key.position.set(5,12,8); key.castShadow = true;
     key.shadow.mapSize.set(S.shadow.size, S.shadow.size);
-    key.shadow.camera.left = key.shadow.camera.bottom = -20;
-    key.shadow.camera.right = key.shadow.camera.top   =  20;
-    key.shadow.camera.far   = 60;
-    key.shadow.bias = S.shadow.bias; key.shadow.radius = S.shadow.radius;
+    // Shadow frustum fitted to the floor (not a fixed 40x40 m) so the 2048 px map
+    // is spent on the booth: much sharper shadows on shelves, panels and fixtures.
+    const shR = Math.hypot(floorSize?.w || 6, floorSize?.d || 6) / 2 + S.shadow.margin;
+    key.shadow.camera.left = key.shadow.camera.bottom = -shR;
+    key.shadow.camera.right = key.shadow.camera.top   =  shR;
+    key.shadow.camera.near  = 1;
+    key.shadow.camera.far   = key.position.length() + shR + 4;
+    key.shadow.bias = S.shadow.bias; key.shadow.normalBias = S.shadow.normalBias; key.shadow.radius = S.shadow.radius;
     scene.add(key);
     [[0xeef4ff,S.fill,[-10,6,2]],[0xffffff,S.rim,[0,8,-12]],[0xfff8f0,S.top,[0,15,0]],[0xfff5e0,S.side,[12,5,0]]].forEach(([c,i,p])=>{
       const l=new THREE.DirectionalLight(c,i); l.position.set(...p); scene.add(l);
@@ -321,7 +322,7 @@ export default function Viewport({ config, floorSize, sceneItems, onSceneItemsCh
     // Item group
     const itemGroup = new THREE.Group();
     renderer.localClippingEnabled = true;     // lets the contact shadows be cut at the floor edge
-    const contactShadows = createContactShadows(scene, itemGroup, { enabled: qs.get('contact') !== '0', floorW: floorSize?.w || 6, floorD: floorSize?.d || 6 });
+    const contactShadows = createContactShadows(scene, itemGroup, { floorW: floorSize?.w || 6, floorD: floorSize?.d || 6 });
     scene.add(itemGroup);
 
     // Wall group (separate from itemGroup so raycasting is clean)
