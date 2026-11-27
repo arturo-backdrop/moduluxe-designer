@@ -31,7 +31,7 @@ const S = {
   bg:   { top: 0xf7f7f7, bottom: 0xcccccc },   // near white (top) → gray (bottom)
   fog:  { color: 0xe1e1e1, density: 0.018 },    // midpoint of the gradient so the floor edge blends in
   ambient: 0.1, key: 1.5, fill: 0.12, rim: 0.1, top: 0.1, side: 0.12, hemi: 0.12,
-  floor: { roughness: 0.25, normalScale: 1.1, tiling: 2, tilingRough: 3.5, bevel: 0.025 },  // bevel in m; 0 = old sharp box
+  floor: { roughness: 0.25, normalScale: 1.1, tiling: 2, tilingRough: 3.5, bevel: 0.01 },  // bevel in m; 0 = old sharp box
   shadow: { size: 2048, radius: 8, bias: -0.0005, normalBias: 0.02, margin: 2.5 },
 };
 
@@ -290,7 +290,7 @@ export default function Viewport({ config, floorSize, sceneItems, onSceneItemsCh
     const FLOOR_H = 0.1;
     // Rounded-edge platform (S.floor.bevel = 0 falls back to the old sharp box + outline)
     const BEVEL = S.floor.bevel;
-    const edgeMat = new THREE.MeshStandardMaterial({ color: 0xe4e4e4, roughness: 0.38, metalness: 0.15 });
+    const edgeMat = new THREE.MeshStandardMaterial({ color: 0x151515, roughness: 0.45, metalness: 0.1 });
     const floor = BEVEL > 0
       ? new THREE.Mesh(createFloorSlab(floorW, floorD, FLOOR_H, BEVEL), [floorMat, edgeMat])
       : new THREE.Mesh(new THREE.BoxGeometry(floorW, FLOOR_H, floorD), floorMat);
