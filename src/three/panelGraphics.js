@@ -16,8 +16,8 @@
 import * as THREE from 'three';
 
 const IS_COARSE = typeof matchMedia !== 'undefined' && matchMedia('(pointer: coarse)').matches;
-let MAX_TEX = IS_COARSE ? 2048 : 4096;
-export function setMaxTexture(gpuMax) { MAX_TEX = Math.min(gpuMax || 4096, IS_COARSE ? 2048 : 4096); }
+let MAX_TEX = 2048;
+export function setMaxTexture(gpuMax) { MAX_TEX = Math.min(gpuMax || 2048, 2048); }
 
 export const MAX_FILE = 40 * 1024 * 1024;
 const PAINT_MAT = 'paint_color';
