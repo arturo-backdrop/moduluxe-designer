@@ -1,4 +1,6 @@
 import React, { useState, useCallback, useEffect, useRef } from 'react';
+import GraphicEditor from './components/GraphicEditor.jsx';
+import { opEnsureSet, opCleanup, opDetach, opAdd, faceKey } from './three/panelGraphics.js';
 import { CONFIG } from './config.js';
 import { useAutoSave, loadSavedProject, clearSavedProject } from './hooks/useAutoSave.js';
 import { loadModel } from './three/glbParser.js';
@@ -50,6 +52,8 @@ function AppMain() {
   const [activeTool,     setActiveTool]     = useState(DEFAULT_STATE.activeTool);
   const [units,          setUnits]          = useState('ft');
   const [radialMenu,     setRadialMenu]     = useState(null);
+  const [gfxEdit,        setGfxEdit]        = useState(null);   // { key: 'uid|front' } while editing a panel graphic
+  const [gfxMsg,         setGfxMsg]         = useState(null);
   const { active: tourActive, start: startTour, done: doneTour } = useTour();
   const tourAdvanceRef = useRef(null);
   const tourActionRef  = useRef(null);
@@ -247,6 +251,44 @@ function AppMain() {
       return next;
     });
   }, [pushHistory]);
+
+  // ── Panel graphics ────────────────────────────────────────
+  const gfxToast = useCallback((text) => { setGfxMsg({ text, id: Date.now() }); }, []);
+  const openGraphic = useCallback((uid) => {
+    const eng = viewportEngRef.current;
+    if (!eng?.gfx?.isPanel(uid)) return;
+    const key = faceKey(uid, eng.gfx.faceFacingCamera(uid));
+    setRadialMenu(null);
+    setSceneItems(prev => opEnsureSet(eng.gfx.graph(), prev, key));
+    setGfxEdit({ key });
+    setTimeout(() => eng.gfx.focus(key), 150);
+  }, []);
+  const closeGraphic = useCallback(() => {
+    setSceneItems(prev => opCleanup(prev));
+    setGfxEdit(null);
+  }, []);
+  const gfxSelectKey = useCallback((key, { focus = false } = {}) => {
+    const eng = viewportEngRef.current;
+    setSceneItems(prev => opEnsureSet(eng.gfx.graph(), prev, key));
+    setGfxEdit({ key });
+    if (focus) setTimeout(() => eng.gfx.focus(key), 120);
+  }, []);
+  const gfxEditRefApp = useRef(null);
+  gfxEditRefApp.current = gfxEdit;
+  const gfxBadge = useCallback((key) => {
+    const eng = viewportEngRef.current, graph = eng.gfx.graph(), cur = gfxEditRefApp.current;
+    const set = cur && graph.setOfKey.get(cur.key);
+    if (!set) return;
+    if (set.keys.includes(key)) {
+      if (set.keys.length === 1) { gfxToast('Keep at least one panel in this graphic.'); return; }
+      setAndPush(prev => opDetach(graph, prev, key));
+      setGfxEdit({ key });
+      gfxToast('This panel now has its own graphic. Upload one for it.');
+    } else {
+      setAndPush(prev => opAdd(graph, prev, set, key));
+      gfxToast('Added to this graphic.');
+    }
+  }, [setAndPush, gfxToast]);
 
   const undo = useCallback(() => {
     const idx = historyIdxRef.current;
@@ -494,6 +536,9 @@ function AppMain() {
           engRef={viewportEngRef}
           onSelect={() => checkTourAction('select_object')}
           captureMode={captureMode || aiLoading}
+          gfxEdit={gfxEdit}
+          onGfxPick={gfxSelectKey}
+          onGfxBadge={gfxBadge}
         />
       </div>
 
@@ -647,6 +692,9 @@ function AppMain() {
 
         {/* Toolbar — absolute centered at bottom */}
         <div style={{ position: 'absolute', bottom: '0.75rem', left: 0, right: 0, display: 'flex', justifyContent: 'center', pointerEvents: 'none', zIndex: 10 }}>
+          {gfxEdit ? (
+            <button onClick={closeGraphic} style={{ pointerEvents:'all', border:0, background:'#b48b31', color:'#fff', fontFamily:'Figtree,sans-serif', fontWeight:700, fontSize:'0.95rem', borderRadius:999, padding:'0.7rem 1.9rem', cursor:'pointer', boxShadow:'0 4px 16px rgba(120,90,20,.3)' }}>Done</button>
+          ) : (
           <Toolbar
             mode={mode}
             activeTool={activeTool}
@@ -655,6 +703,7 @@ function AppMain() {
             onUnitsChange={setUnits}
             onModeChange={(m) => { setMode(m); }}
           />
+          )}
         </div>
 
         {/* Header — absolute centered over full viewport */}
@@ -679,6 +728,19 @@ function AppMain() {
 
         {/* Sidebar — fixed width, full height */}
         <div style={{ flexShrink: 0, width: 'clamp(300px, 23vw, 500px)', height: '100%', position: 'relative', pointerEvents: 'all' }}>
+          {gfxEdit ? (
+            <GraphicEditor
+              engRef={viewportEngRef}
+              items={sceneItems}
+              edit={gfxEdit}
+              msg={gfxMsg}
+              onSelectKey={gfxSelectKey}
+              onChange={(updater) => setSceneItems(updater)}
+              onCommit={() => pushHistory(sceneItemsRef.current)}
+              onApply={(updater) => setAndPush(updater)}
+              onDone={closeGraphic}
+            />
+          ) : (
           <Sidebar
             config={CONFIG}
             units={units}
@@ -689,6 +751,7 @@ function AppMain() {
             presets={presets}
             onLoadPreset={handleLoadPreset}
           />
+          )}
         </div>
 
         {/* Center — viewport shows through */}
@@ -934,12 +997,15 @@ function AppMain() {
                 initialColor={radialMenu.initialColor || '#cccccc'}
                 initialArrayState={radialMenu.initialArrayState || null}
                 paintable={item?.paintable !== false}
+                graphic={!!viewportEngRef.current?.gfx?.isPanel(radialMenu.uid)}
                 itemType={radialMenu.itemType || null}
                 wallProps={radialMenu.wallProps || null}
                 initialActiveBtn={radialMenu.initialActiveBtn || null}
                 wrapperRef={radialMenuWrapperRef}
                 onAction={(action, data) => {
-                  if (action === 'ungroup') {
+                  if (action === 'graphic') {
+                    openGraphic(radialMenu.uid);
+                  } else if (action === 'ungroup') {
                     setSceneItems(prev => prev.map(i =>
                       i.groupId === radialMenu.groupId
                         ? { ...i, groupId: undefined, isPresetGroup: undefined }

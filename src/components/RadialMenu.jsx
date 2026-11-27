@@ -55,7 +55,7 @@ function distributeAngles(btns, startAngle = -90) {
   return btns.map((b, i) => ({ ...b, angle: startAngle + step * i }));
 }
 
-function buildButtons(sockets=[], itemType=null, paintable=true) {
+function buildButtons(sockets=[], itemType=null, paintable=true, graphic=false) {
   if (itemType === 'wall')   return distributeAngles(WALL_BASE);
   if (itemType === 'column') return distributeAngles(COLUMN_BASE);
   if (itemType === 'door')   return distributeAngles(DOOR_BASE);
@@ -68,7 +68,8 @@ function buildButtons(sockets=[], itemType=null, paintable=true) {
     groups[label].push(s);
   });
 
-  const baseActions = paintable ? BASE_ACTIONS : BASE_ACTIONS.filter(b => b.id !== 'color');
+  let baseActions = paintable ? BASE_ACTIONS : BASE_ACTIONS.filter(b => b.id !== 'color');
+  if (graphic) { const at = baseActions.findIndex(b => b.id === 'color') + 1; baseActions = [...baseActions.slice(0, at), { id:'graphic', icon:'ti-photo', label:'Graphic', hasProps:false, size:42 }, ...baseActions.slice(at)]; }
   const socketBtns = Object.entries(groups).map(([label, members]) => {
     if (members.length === 1) {
       const s = members[0];
@@ -341,10 +342,12 @@ function buildCardHTML(modelName, activeBtnId, buttons, socketStates, currentCol
 
 
 // ── React wrapper — pure DOM inside ──────────────────────────
-export default function RadialMenu({ x, y, modelName, sockets=[], onAction, onClose, wrapperRef, initialColor='#3a6ea5', initialRotY=0, units='ft', initialArrayState=null, itemType=null, wallProps=null, initialActiveBtn=null, paintable=true }) {
+export default function RadialMenu({ x, y, modelName, sockets=[], onAction, onClose, wrapperRef, initialColor='#3a6ea5', initialRotY=0, units='ft', initialArrayState=null, itemType=null, wallProps=null, initialActiveBtn=null, paintable=true, graphic=false }) {
   const rootRef     = useRef(null);
   const paintableRef = useRef(paintable);
   paintableRef.current = paintable;
+  const graphicRef = useRef(graphic);
+  graphicRef.current = graphic;
   const unitsRef    = useRef(units);
   const stateRef    = useRef({
     open:false, closing:false, activeBtn:null,
@@ -375,7 +378,7 @@ export default function RadialMenu({ x, y, modelName, sockets=[], onAction, onCl
     const state = stateRef.current;
     if (!root) return;
 
-    state.buttons = buildButtons(sockets, itemType, paintableRef.current);
+    state.buttons = buildButtons(sockets, itemType, paintableRef.current, graphicRef.current);
     state.wallProps = wallProps ? { ...wallProps } : null;
     if (initialActiveBtn) { state.activeBtn = initialActiveBtn; }
 
@@ -811,6 +814,7 @@ export default function RadialMenu({ x, y, modelName, sockets=[], onAction, onCl
             popScale(circle);
           }
           else if (b.id === 'dup') { popScale(circle); onAction?.('dup'); state._announce?.('Duplicated'); }
+          else if (b.id === 'graphic') { onAction?.('graphic'); triggerClose(); }
           return;
         }
         setActiveBtn(state.activeBtn===b.id ? null : b.id, circle);

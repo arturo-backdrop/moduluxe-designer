@@ -1,6 +1,7 @@
 import React, { useEffect, useRef } from 'react';
 import * as THREE from 'three';
 import { OrbitControls } from 'three/examples/jsm/controls/OrbitControls.js';
+import { ensurePanel, isGraphicPanel, buildGraph, applyGraph, tickGraphics, graphSignature, faceKey, splitKey, canAdd, opUpdate, onImagesChanged, ensureImages, usedImageIds, setMaxTexture } from '../three/panelGraphics.js';
 import { EXRLoader } from 'three/examples/jsm/loaders/EXRLoader.js';
 import { loadModel } from '../three/glbParser.js';
 import {
@@ -145,7 +146,7 @@ function applyPaintColor(root, color) {
   });
 }
 
-export default function Viewport({ config, floorSize, sceneItems, onSceneItemsChange, onCommit, onRadialMenu, radialMenuWrapperRef, engRef: externalEngRef, mode = 'place', activeTool = 'select', onToolChange, onSelect, captureMode = false }) {
+export default function Viewport({ config, floorSize, sceneItems, onSceneItemsChange, onCommit, onRadialMenu, radialMenuWrapperRef, engRef: externalEngRef, mode = 'place', activeTool = 'select', onToolChange, onSelect, captureMode = false, gfxEdit = null, onGfxPick, onGfxBadge }) {
   const canvasRef = useRef(null);
   const liveRef   = useRef(null);
   const engRef    = useRef(null);
@@ -159,6 +160,11 @@ export default function Viewport({ config, floorSize, sceneItems, onSceneItemsCh
   const captureModeRef = useRef(captureMode);
   const activeToolRef = useRef(activeTool);
   const onToolChangeRef = useRef(onToolChange);
+  const gfxEditRef = useRef(gfxEdit);
+  const gfxCbRef = useRef({ onGfxPick, onGfxBadge });
+  const gfxLayerRef = useRef(null);
+  useEffect(() => { gfxCbRef.current = { onGfxPick, onGfxBadge }; }, [onGfxPick, onGfxBadge]);
+  useEffect(() => { gfxEditRef.current = gfxEdit; engRef.current?.gfx?.refresh(); if (engRef.current?.controls) engRef.current.controls.enabled = true; }, [gfxEdit]);
   useEffect(() => { captureModeRef.current = captureMode; }, [captureMode]);
   useEffect(() => { onRadialMenuRef.current = onRadialMenu; }, [onRadialMenu]);
   useEffect(() => { onSelectRef.current = onSelect; }, [onSelect]);
@@ -660,6 +666,7 @@ export default function Viewport({ config, floorSize, sceneItems, onSceneItemsCh
 
     const onPointerDown = e => {
       if (captureModeRef.current) return;
+      if (gfxEditRef.current) { gfxPointerDown(e); return; }
       window.dispatchEvent(new CustomEvent('viewport:click'));
       // ── Right click: end wall chain ───────────────────────
       if (e.button === 2) {
@@ -859,6 +866,7 @@ export default function Viewport({ config, floorSize, sceneItems, onSceneItemsCh
     }
 
     const onPointerMove = e => {
+      if (gfxEditRef.current) { gfxPointerMove(e); return; }
       // Don't process hover/drag when a modal overlay is open
       if (document.querySelector('[class*="modalOverlay"]')) return;
       if (captureModeRef.current) return;
@@ -1159,6 +1167,7 @@ export default function Viewport({ config, floorSize, sceneItems, onSceneItemsCh
     };
 
     const onPointerUp = e => {
+      if (gfxEditRef.current || gfxDrag || gfxClick) { gfxPointerUp(e); return; }
       controls.enabled = true;
       if (draggingHandle) {
         draggingHandle = null; dragHandleWallUid = null; dragHandleWhich = null;
@@ -1589,6 +1598,163 @@ export default function Viewport({ config, floorSize, sceneItems, onSceneItemsCh
     canvas.addEventListener('dragleave',   onDragLeave);
     canvas.addEventListener('drop',        onDrop);
 
+
+    // ── Panel graphics: sync, edit badges, drag, camera ───────────
+    let gfxGraph = null, gfxSig = '', gfxDirty = true, gfxDrag = null, gfxClick = null, gfxBadgeEls = [], gfxFocusAnim = null;
+    const gfxSubs = new Set();
+    const gfxNdc = new THREE.Vector2(), gfxPlane = new THREE.Plane(), gfxTmp = new THREE.Vector3();
+    const offImages = onImagesChanged(() => { gfxDirty = true; });
+    setMaxTexture(renderer.capabilities.maxTextureSize);
+
+    function gfxFrame(now) {
+      const sig = graphSignature(itemGroup, itemsRef.current);
+      if (gfxDirty || sig !== gfxSig) {
+        gfxDirty = false; gfxSig = sig;
+        gfxGraph = buildGraph(itemGroup, itemsRef.current);
+        applyGraph(itemGroup, itemsRef.current, gfxGraph);
+        if (gfxEditRef.current) gfxRebuildBadges();
+        gfxSubs.forEach(fn => fn(gfxGraph));
+      }
+      tickGraphics(itemGroup, now);
+      if (gfxEditRef.current) gfxPlaceBadges();
+    }
+    function gfxFaceFacingCamera(uid) {
+      const c = itemGroup.children.find(x => x.userData.uid === uid);
+      if (!c) return 'front';
+      const n = new THREE.Vector3(Math.sin(c.rotation.y), 0, Math.cos(c.rotation.y));
+      return n.dot(camera.position.clone().sub(c.position)) >= 0 ? 'front' : 'back';
+    }
+    function gfxFaceCenter(g) { return g.L.clone().add(g.R).multiplyScalar(0.5).addScaledVector(g.n, 0.03); }
+
+    // numbered badges over the panels of the graphic being edited, "+" over neighbours that can join
+    function gfxRefresh() { gfxDirty = true; if (!gfxEditRef.current) gfxClearBadges(); }
+    function gfxClearBadges() { gfxBadgeEls.forEach(b => b.el.remove()); gfxBadgeEls = []; }
+    function gfxRebuildBadges() {
+      gfxClearBadges();
+      const layer = gfxLayerRef.current, edit = gfxEditRef.current;
+      if (!layer || !edit || !gfxGraph) return;
+      const set = gfxGraph.setOfKey.get(edit.key), activeFace = splitKey(edit.key).face;
+      if (!set) return;
+      const mk = (key, label, tag, kind) => {
+        const el = document.createElement('button');
+        el.type = 'button';
+        el.setAttribute('aria-label', kind === 'in' ? `Panel ${label} of this graphic. Click to give it its own graphic.` : 'Add this panel to the graphic');
+        el.style.cssText = 'position:absolute;left:0;top:0;pointer-events:auto;display:flex;flex-direction:column;align-items:center;gap:3px;border:0;background:none;padding:0;cursor:pointer;will-change:transform;font-family:Figtree,system-ui,sans-serif;';
+        const dot = document.createElement('span');
+        const warn = kind === 'in' && !gfxGraph.geo.get(key).hasFabric;
+        dot.textContent = label;
+        dot.style.cssText = 'display:grid;place-items:center;width:30px;height:30px;border-radius:50%;font-size:14px;font-weight:700;box-sizing:border-box;' +
+          (kind === 'in' ? `background:${warn ? '#9a5b00' : '#b48b31'};color:#fff;border:2px solid #fff;box-shadow:0 2px 8px rgba(60,45,10,.32);`
+                         : 'background:#fff;color:#7a5a14;border:2px dashed #b48b31;');
+        el.appendChild(dot);
+        if (tag) { const t = document.createElement('span'); t.textContent = warn ? 'no fabric' : tag; t.style.cssText = `font-size:10.5px;font-weight:700;background:${warn ? '#9a5b00' : '#1f1e1b'};color:#fff;border-radius:999px;padding:1px 8px;white-space:nowrap;`; el.appendChild(t); }
+        el.addEventListener('click', () => gfxCbRef.current.onGfxBadge?.(key));
+        layer.appendChild(el);
+        gfxBadgeEls.push({ el, key });
+      };
+      set.keys.forEach((k, i) => mk(k, String(i + 1), splitKey(k).face !== activeFace ? 'back' : '', 'in'));
+      for (const [k] of gfxGraph.geo) if (!set.keys.includes(k) && canAdd(gfxGraph, set, k)) mk(k, '+', '', 'cand');
+    }
+    function gfxPlaceBadges() {
+      if (!gfxGraph) return;
+      const w = canvas.clientWidth, h = canvas.clientHeight, v = new THREE.Vector3();
+      for (const b of gfxBadgeEls) {
+        const g = gfxGraph.geo.get(b.key);
+        if (!g) { b.el.style.display = 'none'; continue; }
+        const c = gfxFaceCenter(g); c.y = g.top + 0.12;
+        const facing = g.n.dot(camera.position.clone().sub(c)) > 0;
+        v.copy(c).project(camera);
+        const hide = !facing || v.z > 1;
+        b.el.style.display = hide ? 'none' : 'flex';
+        if (!hide) b.el.style.transform = `translate(${((v.x + 1) / 2 * w).toFixed(1)}px, ${((1 - v.y) / 2 * h).toFixed(1)}px) translate(-50%, -100%)`;
+      }
+    }
+
+    // ease the camera to look at the graphic's panels, from the side being edited
+    function gfxFocus(key) {
+      const graph = gfxGraph || (gfxGraph = buildGraph(itemGroup, itemsRef.current));
+      const set = graph.setOfKey.get(key), g0 = graph.geo.get(key);
+      if (!g0) return;
+      const keys = set ? set.keys : [key], box = new THREE.Box3();
+      keys.forEach(k => { const g = graph.geo.get(k); box.expandByPoint(g.L); box.expandByPoint(g.R); });
+      const target = box.getCenter(new THREE.Vector3()); target.y = g0.top * 0.5;
+      const span = Math.max(box.getSize(new THREE.Vector3()).length(), 1.2);
+      const dist = Math.min(Math.max(span * 1.5 + 1.2, 3.2), 18);
+      const dir = keys.length > 1 && graph.geo.get(keys[0]).r.dot(graph.geo.get(keys[keys.length - 1]).r) < 0.99
+        ? keys.reduce((a, k) => a.add(graph.geo.get(k).n), new THREE.Vector3()).normalize()   // around a corner: look from the inside
+        : g0.n.clone();
+      const endPos = target.clone().addScaledVector(dir, dist * 0.96); endPos.y = target.y + dist * 0.2;
+      const sp = camera.position.clone(), st = controls.target.clone(), t0 = performance.now();
+      gfxFocusAnim = t0;
+      (function tick() {
+        if (gfxFocusAnim !== t0) return;
+        const t = Math.min((performance.now() - t0) / 650, 1), e = t < 0.5 ? 4 * t * t * t : 1 - Math.pow(-2 * t + 2, 3) / 2;
+        camera.position.lerpVectors(sp, endPos, e); controls.target.lerpVectors(st, target, e); controls.update();
+        if (t < 1) requestAnimationFrame(tick);
+      })();
+    }
+
+    // pick the fabric of a panel under the pointer -> { key, point }
+    function gfxPick(e) {
+      const r = canvas.getBoundingClientRect();
+      gfxNdc.set(((e.clientX - r.left) / r.width) * 2 - 1, -((e.clientY - r.top) / r.height) * 2 + 1);
+      raycaster.setFromCamera(gfxNdc, camera);
+      if (!gfxGraph) return null;
+      for (const h of raycaster.intersectObjects(itemGroup.children, true)) {
+        let c = h.object; while (c && c.parent !== itemGroup) c = c.parent;
+        if (!c || !c.userData.gfxEligible) return null;
+        const mat = Array.isArray(h.object.material) ? h.object.material[h.face.materialIndex] : h.object.material;
+        if (!mat || mat.name !== 'paint_color') return null;
+        const wn = h.face.normal.clone().transformDirection(h.object.matrixWorld);
+        for (const f of ['front', 'back']) {
+          if (c.userData.gfxFaces[f].mesh !== h.object) continue;
+          const key = faceKey(c.userData.uid, f), g = gfxGraph.geo.get(key);
+          if (g && g.n.dot(wn) > 0.5) return { key, point: h.point };
+        }
+        return null;
+      }
+      return null;
+    }
+    const gfxStripPt = (set, key, p) => { const g = gfxGraph.geo.get(key); return { s: set.s0.get(key) + p.clone().sub(g.L).dot(g.r), y: p.y }; };
+    function gfxPointerDown(e) {
+      if (e.button !== 0) return;
+      const edit = gfxEditRef.current, hit = gfxPick(e);
+      if (!hit || !gfxGraph) return;
+      const set = gfxGraph.setOfKey.get(edit.key), inSet = set && set.keys.includes(hit.key);
+      if (inSet && set.g.img && gfxGraph.geo.get(hit.key).hasFabric) {
+        const p0 = gfxStripPt(set, hit.key, hit.point);
+        gfxDrag = { setId: set.id, part: set.part, key: hit.key, p0, cx0: set.g.cx, oy0: set.g.oy, last: null };
+        controls.enabled = false;
+      } else if (!inSet) gfxClick = { x: e.clientX, y: e.clientY, key: hit.key };
+    }
+    function gfxPointerMove(e) {
+      if (!gfxDrag) {
+        const hit = gfxPick(e), set = gfxGraph && gfxGraph.setOfKey.get(gfxEditRef.current.key);
+        canvas.style.cursor = hit && set && set.keys.includes(hit.key) && set.g.img ? 'move' : hit ? 'pointer' : 'default';
+        return;
+      }
+      const set = gfxGraph.sets.find(s => s.id === gfxDrag.setId && s.part === gfxDrag.part); if (!set) return;
+      const hit = gfxPick(e);
+      let pt;
+      if (hit && set.keys.includes(hit.key)) pt = gfxStripPt(set, hit.key, hit.point);
+      else {                                                    // off the panels: keep going along the plane of the face we started on
+        const g = gfxGraph.geo.get(gfxDrag.key);
+        gfxPlane.setFromNormalAndCoplanarPoint(g.n, g.L);
+        if (raycaster.ray.intersectPlane(gfxPlane, gfxTmp)) pt = gfxStripPt(set, gfxDrag.key, gfxTmp);
+      }
+      if (!pt) return;
+      let cx = gfxDrag.cx0 + (pt.s - gfxDrag.p0.s), oy = gfxDrag.oy0 + (pt.y - gfxDrag.p0.y);
+      if (Math.abs(cx - set.stripW / 2) < 0.018) cx = set.stripW / 2;       // snap to the middle
+      if (Math.abs(oy) < 0.018) oy = 0;
+      gfxDrag.last = opUpdate(itemsRef.current, set, { cx, oy });
+      onChangeRef.current?.(gfxDrag.last);
+    }
+    function gfxPointerUp(e) {
+      if (gfxDrag) { if (gfxDrag.last) onCommitRef.current?.(gfxDrag.last); gfxDrag = null; controls.enabled = true; }
+      if (gfxClick) { if (Math.hypot(e.clientX - gfxClick.x, e.clientY - gfxClick.y) < 5) gfxCbRef.current.onGfxPick?.(gfxClick.key); gfxClick = null; }
+    }
+    gfxFaceFacingCamera.__keep = offImages;
+
     // ── Spawn container ───────────────────────────────────────
     function spawnContainer(modelId, uid, x, z) {
       const def = catalogRef.current.find(m=>m.id===modelId);
@@ -1650,6 +1816,9 @@ export default function Viewport({ config, floorSize, sceneItems, onSceneItemsCh
             root.traverse(obj => { if (obj.name === meshName) obj.visible = visible; });
           });
         }
+        // Panel graphics: patch the fabric material (after any recolor, which clones materials)
+        ensurePanel(container);
+        gfxDirty = true;
         // toggleStates restored here (mesh names, no position issues)
         // socketStates restored via App.jsx after GLB loads (needs correct world positions)
       }
@@ -1775,6 +1944,7 @@ export default function Viewport({ config, floorSize, sceneItems, onSceneItemsCh
           child.material.color.set(paintColor);
         }
       });
+      ensurePanel(c); gfxDirty = true;
     }
 
     // ── Emissive glow ────────────────────────────────────────
@@ -2201,6 +2371,14 @@ export default function Viewport({ config, floorSize, sceneItems, onSceneItemsCh
     }
 
     engRef.current = {
+      gfx: {
+        graph: () => gfxGraph || (gfxGraph = buildGraph(itemGroup, itemsRef.current)),
+        isPanel: (uid) => isGraphicPanel(itemGroup.children.find(x => x.userData.uid === uid)),
+        faceFacingCamera: gfxFaceFacingCamera,
+        focus: gfxFocus,
+        refresh: gfxRefresh,
+        subscribe: (fn) => { gfxSubs.add(fn); return () => gfxSubs.delete(fn); },
+      },
       captureScreenshot: () => {
         renderer.render(bgScene, bgCam);
         renderer.autoClear = false;
@@ -2486,6 +2664,8 @@ export default function Viewport({ config, floorSize, sceneItems, onSceneItemsCh
         }
       }
 
+      gfxFrame(now);
+
       renderer.autoClear=true;
       renderer.render(bgScene, bgCam);
       renderer.autoClear=false;
@@ -2568,6 +2748,7 @@ export default function Viewport({ config, floorSize, sceneItems, onSceneItemsCh
 
     // Add new product items
     itemsRef.current = sceneItems; // update ref before spawn so color/rotY are available
+    ensureImages([...usedImageIds(sceneItems)]).then(() => eng.gfx?.refresh());
     sceneItems.forEach((item, idx) => {
       if (item.isArrayClone) return;
       if (wallTypes.has(item.type)) return; // handled above
@@ -2603,6 +2784,7 @@ export default function Viewport({ config, floorSize, sceneItems, onSceneItemsCh
         aria-label="3D design area. Press N or P to select the next or previous product, M for its options, arrow keys to move it, Delete to remove it."
         style={{ display:'block', width:'100%', height:'100%', position:'absolute', inset:0 }}
       />
+      <div ref={gfxLayerRef} style={{ position:'absolute', inset:0, pointerEvents:'none', overflow:'hidden' }} />
       <div ref={liveRef} role="status" aria-live="polite"
         style={{ position:'absolute', width:1, height:1, overflow:'hidden', clip:'rect(0,0,0,0)', whiteSpace:'nowrap' }} />
     </>
