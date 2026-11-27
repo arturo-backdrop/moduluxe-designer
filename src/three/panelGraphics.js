@@ -60,6 +60,8 @@ async function dbGet(id) {
   } catch (e) { return null; }
 }
 export async function clearSavedImages() {
+  images.forEach((im) => { try { im.tex.dispose(); } catch (e) { /* already gone */ } });
+  images.clear(); emit();
   try { const db = await openDb(); await new Promise((r) => { const tx = db.transaction(STORE, 'readwrite'); tx.objectStore(STORE).clear(); tx.oncomplete = r; tx.onerror = r; }); db.close(); } catch (e) { /* nothing saved */ }
 }
 

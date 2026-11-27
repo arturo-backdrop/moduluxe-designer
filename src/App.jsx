@@ -1,6 +1,6 @@
 import React, { useState, useCallback, useEffect, useRef } from 'react';
 import GraphicEditor from './components/GraphicEditor.jsx';
-import { opEnsureSet, opCleanup, opDetach, opAdd, faceKey } from './three/panelGraphics.js';
+import { opEnsureSet, opCleanup, opDetach, opAdd, faceKey, clearSavedImages } from './three/panelGraphics.js';
 import { CONFIG } from './config.js';
 import { useAutoSave, loadSavedProject, clearSavedProject } from './hooks/useAutoSave.js';
 import { loadModel } from './three/glbParser.js';
@@ -330,6 +330,8 @@ function AppMain() {
       if (!window.confirm('Start a new design? Your current work will be cleared.')) return;
     }
     clearSavedProject();
+    clearSavedImages();
+    setGfxEdit(null);
     setProjectName(DEFAULT_STATE.projectName);
     setFloorSize(null);
     setActivePreset(null);
