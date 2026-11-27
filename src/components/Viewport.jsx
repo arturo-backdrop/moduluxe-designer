@@ -1,7 +1,7 @@
 import React, { useEffect, useRef } from 'react';
 import * as THREE from 'three';
 import { OrbitControls } from 'three/examples/jsm/controls/OrbitControls.js';
-import { ensurePanel, isGraphicPanel, buildGraph, applyGraph, tickGraphics, graphSignature, faceKey, splitKey, canAdd, opUpdate, onImagesChanged, ensureImages, usedImageIds, setMaxTexture } from '../three/panelGraphics.js';
+import { ensurePanel, isGraphicPanel, buildGraph, applyGraph, tickGraphics, graphSignature, faceKey, splitKey, canAdd, opUpdate, onImagesChanged, ensureImages, usedImageIds, setMaxTexture, gfxMemoryMB } from '../three/panelGraphics.js';
 import { createFloorSlab } from '../three/floorSlab.js';
 import { createContactShadows } from '../three/contactShadows.js';
 import { EXRLoader } from 'three/examples/jsm/loaders/EXRLoader.js';
@@ -259,6 +259,51 @@ export default function Viewport({ config, floorSize, sceneItems, onSceneItemsCh
       const l=new THREE.DirectionalLight(c,i); l.position.set(...p); scene.add(l);
     });
     scene.add(new THREE.HemisphereLight(0xfff8f0, 0xd0d0d0, S.hemi));
+
+    // ── Performance: render on demand, shadow refresh on change, adaptive quality ──
+    // • The loop only draws at full speed while something is happening (camera, pointer, keys,
+    //   animations, prop changes). When idle it draws ~3 times a second as a safety net.
+    // • The shadow map is redrawn only when the scene changes (not every frame).
+    // • Pixel ratio / shadow resolution step down if the measured fps is low, and back up when it is high.
+    //   PDF/screenshot captures always render at the highest quality.
+    renderer.shadowMap.autoUpdate = false;
+    renderer.info.autoReset = false;
+    let activeUntil = performance.now() + 2500, shadowDirty = true, lastShadow = 0;
+    const wake = (ms = 1200) => { const t = performance.now() + ms; if (t > activeUntil) activeUntil = t; };
+    const dirtyShadows = () => { shadowDirty = true; wake(); };
+    const perfQs = new URLSearchParams(window.location.search);
+    const MAX_DPR = Math.min(window.devicePixelRatio || 1, 2);
+    const DPR_STEPS = [...new Set([MAX_DPR, 1.5, 1.25, 1, 0.85].filter(v => v <= MAX_DPR + 1e-6))].sort((a, b) => b - a);
+    const IS_TOUCH = typeof matchMedia !== 'undefined' && matchMedia('(pointer: coarse)').matches;
+    const quality = (() => {
+      let idx = IS_TOUCH ? Math.min(1, DPR_STEPS.length - 1) : 0, forced = 0;
+      try { const sv = parseInt(localStorage.getItem('moduluxe_quality'), 10); if (sv >= 0 && sv < DPR_STEPS.length) idx = sv; } catch (e) { /* storage unavailable */ }
+      const qq = parseInt(perfQs.get('q'), 10); if (qq >= 0 && qq < DPR_STEPS.length) idx = qq;   // ?q=N pins a tier (testing)
+      const api = {
+        get idx() { return idx; },
+        get dpr() { return forced ? DPR_STEPS[0] : DPR_STEPS[idx]; },
+        steps: DPR_STEPS.length,
+        apply() {
+          if (renderer.getPixelRatio() !== api.dpr) renderer.setPixelRatio(api.dpr);
+          const sz = (forced || idx < 2) ? S.shadow.size : 1024;
+          if (key.shadow.mapSize.x !== sz) { key.shadow.mapSize.set(sz, sz); if (key.shadow.map) { key.shadow.map.dispose(); key.shadow.map = null; } }
+          dirtyShadows();
+        },
+        set(i) { idx = Math.max(0, Math.min(DPR_STEPS.length - 1, i)); try { localStorage.setItem('moduluxe_quality', String(idx)); } catch (e) { /* ignore */ } api.apply(); },
+        forceHigh() { forced++; if (forced === 1) api.apply(); renderer.shadowMap.needsUpdate = true; },
+        restore() { forced = Math.max(0, forced - 1); if (!forced) api.apply(); },
+      };
+      return api;
+    })();
+    quality.apply();
+    controls.addEventListener('change', () => wake());
+    controls.addEventListener('start', () => wake());
+    const wakeEv = () => wake();
+    const wakeDrag = (e) => { if (e.buttons) wake(); };
+    const WAKE_EVENTS = ['pointerdown', 'pointerup', 'wheel', 'keydown', 'keyup', 'touchstart', 'touchmove'];
+    canvas.addEventListener('pointermove', wakeEv, { passive: true });
+    window.addEventListener('pointermove', wakeDrag, { passive: true });
+    WAKE_EVENTS.forEach(ev => window.addEventListener(ev, wakeEv, { passive: true }));
 
     // Environment map (EXR) — affects reflections and ambient lighting
     new EXRLoader().load(`${import.meta.env.BASE_URL}textures/environment.exr`, texture => {
@@ -1817,6 +1862,7 @@ export default function Viewport({ config, floorSize, sceneItems, onSceneItemsCh
         container.remove(ph);
         container.add(root);
         contactShadows.add(container, root);
+        dirtyShadows();
         attachOutlines(root);
         const isActive = selectedUids.includes(uid) || hoveredUid === uid ||
           (uid !== hoveredUid && getGroupUids(hoveredUid || '').includes(uid)) ||
@@ -2061,6 +2107,7 @@ export default function Viewport({ config, floorSize, sceneItems, onSceneItemsCh
       container.traverse(obj => {
         if (obj.name === meshName) obj.visible = visible;
       });
+      dirtyShadows();
       const next = itemsRef.current.map(i => {
         if (i.uid !== uid) return i;
         const toggleStates = { ...(i.toggleStates||{}), [meshName]: visible };
@@ -2388,6 +2435,7 @@ export default function Viewport({ config, floorSize, sceneItems, onSceneItemsCh
     }
 
     engRef.current = {
+      wake, dirty: dirtyShadows, quality,
       gfx: {
         graph: () => gfxGraph || (gfxGraph = buildGraph(itemGroup, itemsRef.current)),
         isPanel: (uid) => isGraphicPanel(itemGroup.children.find(x => x.userData.uid === uid)),
@@ -2397,11 +2445,14 @@ export default function Viewport({ config, floorSize, sceneItems, onSceneItemsCh
         subscribe: (fn) => { gfxSubs.add(fn); return () => gfxSubs.delete(fn); },
       },
       captureScreenshot: () => {
-        renderer.render(bgScene, bgCam);
-        renderer.autoClear = false;
-        renderer.render(scene, camera);
-        renderer.autoClear = true;
-        return canvasRef.current?.toDataURL('image/png') || null;
+        quality.forceHigh();
+        try {
+          renderer.render(bgScene, bgCam);
+          renderer.autoClear = false;
+          renderer.render(scene, camera);
+          renderer.autoClear = true;
+          return canvasRef.current?.toDataURL('image/png') || null;
+        } finally { quality.restore(); }
       },
       // Renders the booth from each of the 4 floor corners (for the quote PDF).
       // Each view is auto-framed: the camera is pulled back along its corner
@@ -2450,7 +2501,8 @@ export default function Viewport({ config, floorSize, sceneItems, onSceneItemsCh
           return hi;
         };
 
-        // Fixed 4:3 region, centered on the canvas
+        // Fixed 4:3 region, centered on the canvas (always rendered at the highest quality)
+        quality.forceHigh();
         const size = renderer.getSize(new THREE.Vector2());
         const pr   = renderer.getPixelRatio();
         const rw = Math.min(size.x, size.y * 4 / 3), rh = rw * 3 / 4;
@@ -2492,6 +2544,7 @@ export default function Viewport({ config, floorSize, sceneItems, onSceneItemsCh
             return { id, label, dataUrl: out.toDataURL('image/jpeg', 0.88), width: outW, height: outH };
           });
         } finally {
+          quality.restore();
           renderer.autoClear = true;
           renderer.setScissorTest(false);
           renderer.setViewport(0, 0, size.x, size.y);
@@ -2524,6 +2577,7 @@ export default function Viewport({ config, floorSize, sceneItems, onSceneItemsCh
         container.traverse(obj => {
           if (toggleStates[obj.name] !== undefined) obj.visible = toggleStates[obj.name];
         });
+        dirtyShadows();
       },
       syncWallItem, removeWallItem, rebuildHandles, wallMeshMap, handleGroup,
       getRotation: (uid) => {
@@ -2633,18 +2687,48 @@ export default function Viewport({ config, floorSize, sceneItems, onSceneItemsCh
       camera.updateProjectionMatrix();
       bgMat.uniforms.aspect.value = w / h;
       renderer.setSize(w, h);
-      renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
+      renderer.setPixelRatio(quality.dpr);
+      wake();
     };
     window.addEventListener('resize', onResize);
 
     // ── Render loop ───────────────────────────────────────────
-    let raf;
+    let raf, lastRender = 0, prevBusy = false, sigA = 0, sigB = 0;
+    const startT = performance.now();
+    const qa = { time: 0, frames: 0, goodMs: 0, lastDown: -1e9, lastUp: -1e9 };
+    function createPerfOverlay() {
+      const el = document.createElement('pre');
+      el.style.cssText = 'position:fixed;left:8px;bottom:8px;z-index:9999;margin:0;padding:6px 9px;background:rgba(0,0,0,.72);color:#9f9;font:11px/1.4 ui-monospace,Menlo,monospace;border-radius:6px;pointer-events:none;white-space:pre';
+      document.body.appendChild(el);
+      let frames = 0, t0 = performance.now(), cpu = 0;
+      return {
+        frame(now, cpuMs, busy) {
+          frames++; cpu += cpuMs;
+          if (now - t0 < 500) return;
+          const info = renderer.info, fps = frames / ((now - t0) / 1000);
+          const heap = performance.memory ? (performance.memory.usedJSHeapSize / 1048576).toFixed(0) + ' MB' : 'n/a';
+          el.textContent = `${busy ? 'ACTIVE' : 'idle  '}  ${fps.toFixed(0)} drawn/s · cpu ${(cpu / frames).toFixed(1)} ms/frame\n` +
+            `calls ${info.render.calls} · tris ${(info.render.triangles / 1000).toFixed(0)}k · geometries ${info.memory.geometries} · textures ${info.memory.textures}\n` +
+            `pixel ratio ${renderer.getPixelRatio()} · tier ${quality.idx + 1}/${quality.steps} · shadow map ${key.shadow.mapSize.x}\n` +
+            `graphics ${gfxMemoryMB().toFixed(0)} MB · js heap ${heap}`;
+          frames = 0; cpu = 0; t0 = now;
+        },
+        dispose() { el.remove(); },
+      };
+    }
+    const perf = perfQs.get('perf') === '1' ? createPerfOverlay() : null;
     (function animate() {
       raf = requestAnimationFrame(animate);
+      const now = performance.now();
       controls.update();
 
+      // Render on demand: full speed (capped ~60 fps) while busy, a slow safety-net tick when idle
+      const busy = now < activeUntil || spawnAnims.length > 0 || rotAnims.size > 0;
+      const gap  = busy ? 10 : (dot.visible ? 50 : 300);
+      if (now - lastRender < gap) return;
+      const dt = now - lastRender; lastRender = now;
+
       // Spawn animations
-      const now = performance.now();
       for (let i=spawnAnims.length-1; i>=0; i--) {
         const { container, startTime } = spawnAnims[i];
         const t = Math.min((now-startTime)/ANIM_DURATION, 1);
@@ -2681,14 +2765,42 @@ export default function Viewport({ config, floorSize, sceneItems, onSceneItemsCh
         }
       }
 
-      contactShadows.update();
+      // Shadow map + contact shadows: only when something in the scene moved or changed
+      let sa = itemGroup.children.length * 13, sb = 0;
+      for (const c of itemGroup.children) { sa += c.position.x * 3.1 + c.position.z * 5.3 + c.rotation.y * 7.7 + c.scale.x * 11.3 + (c.visible ? 1 : 0); sb += c.position.y * 2.3 + c.children.length; }
+      for (const w of wallGroup.children) { sa += w.position.x * 3.7 + w.position.z * 5.9 + w.rotation.y * 7.1 + w.scale.x * 9.1 + (w.visible ? 1 : 0); sb += w.children.length; }
+      if (sa !== sigA || sb !== sigB) { sigA = sa; sigB = sb; shadowDirty = true; }
+      if (!shadowDirty && now - lastShadow > (busy ? 1500 : 3000)) shadowDirty = true;   // safety net
+      if (shadowDirty) {
+        itemGroup.updateMatrixWorld(true);
+        contactShadows.update();
+        renderer.shadowMap.needsUpdate = true;
+        shadowDirty = false; lastShadow = now;
+      }
       gfxFrame(now);
 
+      renderer.info.reset();
+      const tr0 = performance.now();
       renderer.autoClear=true;
       renderer.render(bgScene, bgCam);
       renderer.autoClear=false;
       renderer.render(scene, camera);
       renderer.autoClear=true;
+      if (perf) perf.frame(now, performance.now() - tr0, busy);
+
+      // Adaptive quality: judged only on sustained busy stretches (not on idle ticks, hitches or hidden tabs)
+      if (busy && prevBusy && dt < 250 && now - startT > 8000 && !document.hidden) {
+        qa.time += dt; qa.frames++;
+        if (qa.time >= 2000) {
+          const fps = qa.frames / (qa.time / 1000);
+          if (fps < 40 && quality.idx < quality.steps - 1) { quality.set(quality.idx + 1); qa.lastDown = now; qa.goodMs = 0; }
+          else if (fps >= 57) qa.goodMs += qa.time;
+          else qa.goodMs = 0;
+          if (qa.goodMs >= 5000 && quality.idx > 0 && now - qa.lastDown > 20000 && now - qa.lastUp > 8000) { quality.set(quality.idx - 1); qa.lastUp = now; qa.goodMs = 0; }
+          qa.time = 0; qa.frames = 0;
+        }
+      } else if (!busy) { qa.time = 0; qa.frames = 0; }
+      prevBusy = busy;
 
       // Wall/handle hover in draw mode
       if (modeRef.current === 'draw') {
@@ -2722,6 +2834,10 @@ export default function Viewport({ config, floorSize, sceneItems, onSceneItemsCh
 
     return () => {
       cancelAnimationFrame(raf);
+      perf?.dispose();
+      canvas.removeEventListener('pointermove', wakeEv);
+      window.removeEventListener('pointermove', wakeDrag);
+      WAKE_EVENTS.forEach(ev => window.removeEventListener(ev, wakeEv));
       contactShadows.dispose();
       canvas.removeEventListener('pointerdown', onPointerDown);
       canvas.removeEventListener('contextmenu', onContextMenu);
@@ -2738,6 +2854,9 @@ export default function Viewport({ config, floorSize, sceneItems, onSceneItemsCh
       renderer.dispose();
     };
   }, []);
+
+  // Any prop/state change that may alter the picture wakes the render loop and refreshes shadows
+  useEffect(() => { engRef.current?.dirty?.(); }, [mode, activeTool, gfxEdit, sceneItems, config, floorSize, captureMode]);
 
   // ── Sync React items → Three.js ───────────────────────────
   useEffect(() => {

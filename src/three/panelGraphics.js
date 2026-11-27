@@ -34,6 +34,8 @@ const listeners = new Set();
 export const onImagesChanged = (fn) => { listeners.add(fn); return () => listeners.delete(fn); };
 const emit = () => listeners.forEach((fn) => fn());
 export const getImage = (id) => images.get(id) || null;
+/** Rough GPU memory used by the graphics' textures (RGBA + mipmaps), in MB. */
+export function gfxMemoryMB() { let b = 0; images.forEach((im) => { if (im.tex && im.canvas) b += im.canvas.width * im.canvas.height * 4 * 1.34; }); return b / 1048576; }
 
 const DB_NAME = 'moduluxe-gfx', STORE = 'images';
 function openDb() {
