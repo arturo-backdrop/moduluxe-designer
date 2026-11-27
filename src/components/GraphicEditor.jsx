@@ -50,7 +50,10 @@ export default function GraphicEditor({ engRef, items, edit, msg, onSelectKey, o
   const setNo = (s) => sideSets.indexOf(s) + 1;
 
   const blocked = set ? set.keys.filter((k) => !graph.geo.get(k).hasFabric) : [];
-  const turnOnBack = () => { blocked.forEach((k) => engRef.current.toggleMeshVisibility(splitKey(k).uid, 'toggle_back_panel', true)); };
+  const blockedOff = blocked.filter((k) => graph.geo.get(k).canTurnOn);      // back panel exists but is off
+  const blockedNone = blocked.filter((k) => !graph.geo.get(k).canTurnOn);    // model has no fabric on this side (e.g. door leaf)
+  const turnOnBack = () => { blockedOff.forEach((k) => engRef.current.toggleMeshVisibility(splitKey(k).uid, 'toggle_back_panel', true)); };
+  const nums = (arr) => arr.map((k) => set.keys.indexOf(k) + 1).join(', ');
 
   // ── actions ──
   const place = useCallback(async (res) => {
@@ -192,8 +195,9 @@ export default function GraphicEditor({ engRef, items, edit, msg, onSelectKey, o
 
         {blocked.length > 0 && (
           <div className={styles.notice} role="status">
-            <p>{blocked.length === set.keys.length ? 'There is no fabric on this side: the back panel is off.' : `Panel${blocked.length > 1 ? 's' : ''} ${blocked.map((k) => set.keys.indexOf(k) + 1).join(', ')} ${blocked.length > 1 ? 'have' : 'has'} the back panel off, so ${blocked.length > 1 ? 'they stay' : 'it stays'} blank.`}</p>
-            <button type="button" className={`${styles.btn} ${styles.small}`} onClick={turnOnBack}>Turn on back panel</button>
+            {blockedOff.length > 0 && <p>{blockedOff.length === set.keys.length ? 'There is no fabric on this side: the back panel is off.' : `Panel${blockedOff.length > 1 ? 's' : ''} ${nums(blockedOff)} ${blockedOff.length > 1 ? 'have' : 'has'} the back panel off, so ${blockedOff.length > 1 ? 'they stay' : 'it stays'} blank.`}</p>}
+            {blockedNone.length > 0 && <p>{blockedNone.length === set.keys.length ? 'This model has no fabric on this side.' : `Panel${blockedNone.length > 1 ? 's' : ''} ${nums(blockedNone)} ${blockedNone.length > 1 ? 'have' : 'has'} no fabric on this side (for example a door), so ${blockedNone.length > 1 ? 'they stay' : 'it stays'} blank.`}</p>}
+            {blockedOff.length > 0 && <button type="button" className={`${styles.btn} ${styles.small}`} onClick={turnOnBack}>Turn on back panel</button>}
           </div>
         )}
 

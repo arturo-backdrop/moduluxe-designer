@@ -21,6 +21,7 @@ export function setMaxTexture(gpuMax) { MAX_TEX = Math.min(gpuMax || 4096, IS_CO
 
 export const MAX_FILE = 40 * 1024 * 1024;
 const PAINT_MAT = 'paint_color';
+const MAX_SLAB = 0.25;                        // metres: thickest fabric piece we treat as a panel face (flat slabs ~0.003, door leaves ~0.17)
 const JOIN_TOL = 0.2;                         // metres: ends closer than this are "touching"
 const PDF_URL = 'https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.min.js';
 const PDF_WORKER_URL = 'https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.worker.min.js';
@@ -297,7 +298,7 @@ export function ensurePanel(container) {
       const mc = new THREE.Matrix4(); let p = m;
       while (p && p !== container) { mc.premultiply(p.matrix); p = p.parent; }
       const wb = bb.clone().applyMatrix4(mc);
-      if (wb.max.z - wb.min.z > 0.06) return;      // not a flat fabric slab
+      if (wb.max.z - wb.min.z > MAX_SLAB) return;  // a deep box (closet, counter): not a panel face
       const face = (wb.min.z + wb.max.z) / 2 >= 0 ? 'front' : 'back';
       patchMaterial(mat, face === 'front' ? 1 : -1, mc.clone(), (lm.x + rm.x) / 2, Math.abs(rm.x - lm.x) / 2);
       faces[face].mats.push(mat); faces[face].top = Math.max(faces[face].top, wb.max.y);
@@ -331,7 +332,9 @@ function faceGeo(container, face) {
   const f = container.userData.gfxFaces[face];
   let visible = f.mats.length > 0;
   if (visible && f.mesh) { let o = f.mesh; while (o) { if (o.visible === false) { visible = false; break; } o = o.parent; } }
-  return { L: front ? W(lm.x, lm.z) : W(rm.x, rm.z), R: front ? W(rm.x, rm.z) : W(lm.x, lm.z), r, n, w: Math.abs(rm.x - lm.x), top: f.top, hasFabric: visible };
+  // when there is no fabric on this side: can the user switch it on (back panel toggle), or does the model simply not have it (door leaf)?
+  const canTurnOn = (container.userData.toggleMeshes || []).some((t) => /back_panel/i.test(t.name));
+  return { L: front ? W(lm.x, lm.z) : W(rm.x, rm.z), R: front ? W(rm.x, rm.z) : W(lm.x, lm.z), r, n, w: Math.abs(rm.x - lm.x), top: f.top, hasFabric: visible, canTurnOn };
 }
 const adj = (a, b) => a.R.distanceTo(b.L) < JOIN_TOL && a.r.dot(b.r) > -0.5;
 
