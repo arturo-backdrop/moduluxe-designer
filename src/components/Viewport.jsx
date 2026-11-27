@@ -2,6 +2,7 @@ import React, { useEffect, useRef } from 'react';
 import * as THREE from 'three';
 import { OrbitControls } from 'three/examples/jsm/controls/OrbitControls.js';
 import { ensurePanel, isGraphicPanel, buildGraph, applyGraph, tickGraphics, graphSignature, faceKey, splitKey, canAdd, opUpdate, onImagesChanged, ensureImages, usedImageIds, setMaxTexture } from '../three/panelGraphics.js';
+import { createContactShadows } from '../three/contactShadows.js';
 import { EXRLoader } from 'three/examples/jsm/loaders/EXRLoader.js';
 import { loadModel } from '../three/glbParser.js';
 import {
@@ -196,8 +197,11 @@ export default function Viewport({ config, floorSize, sceneItems, onSceneItemsCh
     renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
     renderer.shadowMap.enabled = true;
     renderer.shadowMap.type    = THREE.PCFSoftShadowMap;
-    renderer.toneMapping       = THREE.ReinhardToneMapping;
-    renderer.toneMappingExposure = 1.0;
+    // Look test: the default can be compared in the preview with ?tm=reinhard|aces|agx|none, ?exp=1.0 and ?contact=0
+    const qs = new URLSearchParams(window.location.search);
+    const TM = { reinhard: THREE.ReinhardToneMapping, aces: THREE.ACESFilmicToneMapping, agx: THREE.AgXToneMapping, none: THREE.NoToneMapping };
+    renderer.toneMapping       = TM[qs.get('tm')] ?? THREE.ACESFilmicToneMapping;
+    renderer.toneMappingExposure = parseFloat(qs.get('exp')) || 0.85;
     renderer.outputColorSpace  = THREE.SRGBColorSpace;
 
     // Background (no bloom, rendered before scene)
@@ -316,6 +320,7 @@ export default function Viewport({ config, floorSize, sceneItems, onSceneItemsCh
 
     // Item group
     const itemGroup = new THREE.Group();
+    const contactShadows = createContactShadows(scene, itemGroup, { enabled: qs.get('contact') !== '0' });
     scene.add(itemGroup);
 
     // Wall group (separate from itemGroup so raycasting is clean)
@@ -1802,6 +1807,7 @@ export default function Viewport({ config, floorSize, sceneItems, onSceneItemsCh
         }
         container.remove(ph);
         container.add(root);
+        contactShadows.add(container, root);
         attachOutlines(root);
         const isActive = selectedUids.includes(uid) || hoveredUid === uid ||
           (uid !== hoveredUid && getGroupUids(hoveredUid || '').includes(uid)) ||
@@ -2666,6 +2672,7 @@ export default function Viewport({ config, floorSize, sceneItems, onSceneItemsCh
         }
       }
 
+      contactShadows.update();
       gfxFrame(now);
 
       renderer.autoClear=true;
@@ -2706,6 +2713,7 @@ export default function Viewport({ config, floorSize, sceneItems, onSceneItemsCh
 
     return () => {
       cancelAnimationFrame(raf);
+      contactShadows.dispose();
       canvas.removeEventListener('pointerdown', onPointerDown);
       canvas.removeEventListener('contextmenu', onContextMenu);
       window.removeEventListener('pointermove', onPointerMove);
