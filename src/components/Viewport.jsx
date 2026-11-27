@@ -164,7 +164,7 @@ export default function Viewport({ config, floorSize, sceneItems, onSceneItemsCh
   const gfxCbRef = useRef({ onGfxPick, onGfxBadge });
   const gfxLayerRef = useRef(null);
   useEffect(() => { gfxCbRef.current = { onGfxPick, onGfxBadge }; }, [onGfxPick, onGfxBadge]);
-  useEffect(() => { gfxEditRef.current = gfxEdit; engRef.current?.gfx?.refresh(); if (engRef.current?.controls) engRef.current.controls.enabled = true; }, [gfxEdit]);
+  useEffect(() => { gfxEditRef.current = gfxEdit; engRef.current?.gfx?.refresh(); if (gfxEdit) engRef.current?.clearSelection?.(); if (engRef.current?.controls) engRef.current.controls.enabled = true; }, [gfxEdit]);
   useEffect(() => { captureModeRef.current = captureMode; }, [captureMode]);
   useEffect(() => { onRadialMenuRef.current = onRadialMenu; }, [onRadialMenu]);
   useEffect(() => { onSelectRef.current = onSelect; }, [onSelect]);
@@ -1678,12 +1678,14 @@ export default function Viewport({ config, floorSize, sceneItems, onSceneItemsCh
       const keys = set ? set.keys : [key], box = new THREE.Box3();
       keys.forEach(k => { const g = graph.geo.get(k); box.expandByPoint(g.L); box.expandByPoint(g.R); });
       const target = box.getCenter(new THREE.Vector3()); target.y = g0.top * 0.5;
-      const span = Math.max(box.getSize(new THREE.Vector3()).length(), 1.2);
-      const dist = Math.min(Math.max(span * 1.5 + 1.2, 3.2), 18);
+      // fit the whole graphic (width x height) in view with margin, using the real camera fov/aspect
+      const size = box.getSize(new THREE.Vector3()), W = Math.max(Math.hypot(size.x, size.z), 0.6), H = Math.max(g0.top, 0.6);
+      const tanV = Math.tan(THREE.MathUtils.degToRad(camera.fov) / 2), tanH = tanV * Math.max(camera.aspect, 0.5);
+      const dist = Math.min(Math.max(Math.max(H / (2 * tanV), W / (2 * tanH)) * 1.7 + 0.8, 4), 30);
       const dir = keys.length > 1 && graph.geo.get(keys[0]).r.dot(graph.geo.get(keys[keys.length - 1]).r) < 0.99
         ? keys.reduce((a, k) => a.add(graph.geo.get(k).n), new THREE.Vector3()).normalize()   // around a corner: look from the inside
         : g0.n.clone();
-      const endPos = target.clone().addScaledVector(dir, dist * 0.96); endPos.y = target.y + dist * 0.2;
+      const endPos = target.clone().addScaledVector(dir, dist * 0.96); endPos.y = target.y + dist * 0.12;
       const sp = camera.position.clone(), st = controls.target.clone(), t0 = performance.now();
       gfxFocusAnim = t0;
       (function tick() {
