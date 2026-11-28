@@ -449,6 +449,8 @@ function buildChain(keys, geo) {
     if (best) { next.set(a, best); hasPrev.add(best); }
   }
   const starts = keys.filter((k) => !hasPrev.has(k));
+  // a closed ring (the four sides of a closet): every face has a successor; walk it from the first face
+  if (starts.length === 0 && keys.length > 2 && keys.every((k) => next.has(k))) starts.push(keys[0]);
   if (starts.length !== 1) return null;
   const out = [], seen = new Set();
   let cur = starts[0];
