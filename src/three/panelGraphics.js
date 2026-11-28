@@ -404,8 +404,20 @@ export const isGraphicPanel = (container) => !!container?.userData.gfxEligible;
 export const faceKey = (uid, face) => `${uid}|${face}`;
 export const splitKey = (k) => { const i = k.lastIndexOf('|'); return { uid: k.slice(0, i), face: k.slice(i + 1) }; };
 
+/** Snap pair on the plane of a face. Closets have snaps on both the back and the front plane: the front face must use the front ones. */
+function snapPair(container, face) {
+  const sp = container.userData.snapPoints || [];
+  const L = sp.filter((p) => p.name.startsWith('snap_LM')), R = sp.filter((p) => p.name.startsWith('snap_RM'));
+  if (!SIDED.test(container.userData.modelId || '') || (face !== 'front' && face !== 'back')) return { lm: L[0], rm: R[0] };
+  const sign = face === 'front' ? 1 : -1;
+  const best = (arr, wide) => {
+    const zMax = Math.max(...arr.map((p) => p.z * sign)), near = arr.filter((p) => p.z * sign > zMax - 0.05);
+    return near.reduce((a, b) => (wide(b) > wide(a) ? b : a));   // the outermost one of that plane
+  };
+  return { lm: best(L, (p) => -p.x), rm: best(R, (p) => p.x) };
+}
 function faceGeo(container, face) {
-  const sp = container.userData.snapPoints, lm = sp.find((p) => p.name.startsWith('snap_LM')), rm = sp.find((p) => p.name.startsWith('snap_RM'));
+  const { lm, rm } = snapPair(container, face);
   const ry = container.rotation.y, c = Math.cos(ry), s = Math.sin(ry);
   const W = (x, z) => new THREE.Vector3(container.position.x + x * c + z * s, 0, container.position.z - x * s + z * c);
   const D = (v) => new THREE.Vector3(v[0] * c + v[2] * s, 0, -v[0] * s + v[2] * c);
