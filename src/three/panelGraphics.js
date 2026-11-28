@@ -312,7 +312,7 @@ function splitShell(m, container, mc, center) {
     tris.push({ t, area, face });
   }
   const take = new Map();
-  for (const tr of tris) if (tr.face && tr.area >= maxA * 0.02) { if (!take.has(tr.face)) take.set(tr.face, []); take.get(tr.face).push(tr.t); }
+  for (const tr of tris) if (tr.face && tr.area >= maxA * 0.002) { if (!take.has(tr.face)) take.set(tr.face, []); take.get(tr.face).push(tr.t); }
   if (!take.size) return [];
   const gather = (list) => {
     const out = new THREE.BufferGeometry();
