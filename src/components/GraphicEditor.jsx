@@ -2,7 +2,7 @@ import React, { useState, useEffect, useRef, useCallback } from 'react';
 import styles from './GraphicEditor.module.css';
 import {
   ingestFile, ingestPdfPage, registerImage, getImage, onImagesChanged,
-  opEnsureSet, opAssignImage, opUpdate, opRefit, opClearImage, faceKey, splitKey, GfxError,
+  opEnsureSet, opAssignImage, opUpdate, opRefit, opClearImage, faceKey, splitKey, GfxError, FACES, FACE_LABEL,
 } from '../three/panelGraphics.js';
 
 const IN = 0.0254;
@@ -30,8 +30,8 @@ export default function GraphicEditor({ engRef, items, edit, msg, onSelectKey, o
   const { uid, face } = splitKey(edit.key);
   const set = graph.setOfKey.get(edit.key) || null;
   const img = set && set.g.img ? getImage(set.g.img) : null;
-  const otherKey = faceKey(uid, face === 'front' ? 'back' : 'front');
-  const hasOther = graph.geo.has(otherKey);
+  const faceList = FACES.filter((f) => graph.geo.has(faceKey(uid, f)));
+  const hasOther = faceList.length > 1;
 
   // an undo can remove the empty set we were editing: make it again
   useEffect(() => { if (!set && graph.geo.has(edit.key)) onChange((prev) => opEnsureSet(graph, prev, edit.key)); }, [set, graph, edit.key, onChange]);
@@ -176,12 +176,13 @@ export default function GraphicEditor({ engRef, items, edit, msg, onSelectKey, o
         <p className={styles.sub}>Graphic {Math.max(1, setNo(set))} · {set.keys.length} panel{set.keys.length === 1 ? '' : 's'} · {fmtFtIn(set.stripW)} wide</p>
 
         {hasOther && (
-          <div className={styles.seg} role="group" aria-label="Side of the panel">
-            <button type="button" aria-pressed={face === 'front'} onClick={() => face !== 'front' && onSelectKey(faceKey(uid, 'front'), { focus: true })}>Front</button>
-            <button type="button" aria-pressed={face === 'back'} onClick={() => face !== 'back' && onSelectKey(faceKey(uid, 'back'), { focus: true })}>Back</button>
+          <div className={styles.seg} role="group" aria-label="Side of the module">
+            {faceList.map((f) => (
+              <button key={f} type="button" aria-pressed={face === f} onClick={() => face !== f && onSelectKey(faceKey(uid, f), { focus: true })}>{FACE_LABEL[f]}</button>
+            ))}
           </div>
         )}
-        <p className={styles.cap}>{backs.length ? `Uses the back of panel${backs.length > 1 ? 's' : ''} ${backs.join(', ')}.` : `Editing the ${face} of the panel you selected.`}</p>
+        <p className={styles.cap}>{backs.length ? `Panel${backs.length > 1 ? 's' : ''} ${backs.join(', ')} use${backs.length > 1 ? '' : 's'} another side of the module.` : `Editing the ${FACE_LABEL[face].toLowerCase()} of the module you selected.`}</p>
 
         {sideSets.length > 1 && (
           <div className={styles.chips} aria-label="Graphics on this side">

@@ -1,7 +1,7 @@
 import React, { useEffect, useRef } from 'react';
 import * as THREE from 'three';
 import { OrbitControls } from 'three/examples/jsm/controls/OrbitControls.js';
-import { ensurePanel, isGraphicPanel, buildGraph, applyGraph, tickGraphics, graphSignature, faceKey, splitKey, canAdd, opUpdate, onImagesChanged, ensureImages, usedImageIds, setMaxTexture, gfxMemoryMB } from '../three/panelGraphics.js';
+import { ensurePanel, isGraphicPanel, buildGraph, applyGraph, tickGraphics, graphSignature, faceKey, splitKey, canAdd, opUpdate, onImagesChanged, ensureImages, usedImageIds, setMaxTexture, gfxMemoryMB, FACES } from '../three/panelGraphics.js';
 import { createFloorSlab } from '../three/floorSlab.js';
 import { createContactShadows } from '../three/contactShadows.js';
 import { EXRLoader } from 'three/examples/jsm/loaders/EXRLoader.js';
@@ -1678,10 +1678,15 @@ export default function Viewport({ config, floorSize, sceneItems, onSceneItemsCh
       if (gfxEditRef.current) gfxPlaceBadges();
     }
     function gfxFaceFacingCamera(uid) {
-      const c = itemGroup.children.find(x => x.userData.uid === uid);
-      if (!c) return 'front';
-      const n = new THREE.Vector3(Math.sin(c.rotation.y), 0, Math.cos(c.rotation.y));
-      return n.dot(camera.position.clone().sub(c.position)) >= 0 ? 'front' : 'back';
+      // the face of this module that looks most directly at the camera (front/back for panels, any of 4 for closets)
+      let best = 'front', bd = -Infinity;
+      for (const f of FACES) {
+        const g = gfxGraph && gfxGraph.geo.get(faceKey(uid, f)); if (!g) continue;
+        const c = g.L.clone().add(g.R).multiplyScalar(0.5);
+        const d = g.n.dot(camera.position.clone().sub(c).normalize());
+        if (d > bd) { bd = d; best = f; }
+      }
+      return best;
     }
     function gfxFaceCenter(g) { return g.L.clone().add(g.R).multiplyScalar(0.5).addScaledVector(g.n, 0.03); }
 
@@ -1767,8 +1772,8 @@ export default function Viewport({ config, floorSize, sceneItems, onSceneItemsCh
         const mat = Array.isArray(h.object.material) ? h.object.material[h.face.materialIndex] : h.object.material;
         if (!mat || mat.name !== 'paint_color') return null;
         const wn = h.face.normal.clone().transformDirection(h.object.matrixWorld);
-        for (const f of ['front', 'back']) {
-          if (c.userData.gfxFaces[f].mesh !== h.object) continue;
+        for (const f of FACES) {
+          if (!c.userData.gfxFaces[f].meshes.includes(h.object)) continue;
           const key = faceKey(c.userData.uid, f), g = gfxGraph.geo.get(key);
           if (g && g.n.dot(wn) > 0.5) return { key, point: h.point };
         }

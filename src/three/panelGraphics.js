@@ -21,6 +21,12 @@ export function setMaxTexture(gpuMax) { MAX_TEX = Math.min(gpuMax || 2048, 2048)
 
 export const MAX_FILE = 40 * 1024 * 1024;
 const PAINT_MAT = 'paint_color';
+export const FACES = ['front', 'back', 'left', 'right'];
+export const FACE_LABEL = { front: 'Front', back: 'Back', left: 'Left side', right: 'Right side' };
+// outward normal and left-to-right direction (seen from outside) of each face, in container space
+const FACE_DEF = { front: { n: [0, 0, 1], r: [1, 0, 0] }, back: { n: [0, 0, -1], r: [-1, 0, 0] }, right: { n: [1, 0, 0], r: [0, 0, -1] }, left: { n: [-1, 0, 0], r: [0, 0, 1] } };
+const SIDED = /^storage_/;                    // models whose side walls and deep shell (closets) can carry graphics too
+const emptyFaces = () => Object.fromEntries(FACES.map((f) => [f, { mats: [], meshes: [], top: 0, lo: Infinity, hi: -Infinity, plane: 0 }]));
 const MAX_SLAB = 0.25;                        // metres: thickest fabric piece we treat as a panel face (flat slabs ~0.003, door leaves ~0.17)
 const JOIN_TOL = 0.2;                         // metres: ends closer than this are "touching"
 const PDF_URL = 'https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.min.js';
@@ -241,15 +247,16 @@ export async function ingestPdfPage(imgId, page) {
 const matU = new WeakMap();                         // material -> its uniforms (never in userData: clone() would JSON-copy them)
 const blankTex = (() => { const t = new THREE.DataTexture(new Uint8Array([255, 255, 255, 255]), 1, 1, THREE.RGBAFormat); t.needsUpdate = true; return t; })();
 
-function patchMaterial(mat, faceZ, meshToCont, centerX, halfW) {
+function patchMaterial(mat, meshToCont) {
   const u = {
     uGfx: { value: blankTex }, uHas: { value: 0 }, uOpacity: { value: 1 }, uReveal: { value: 1 }, uStripW: { value: 1 },
     uCenter: { value: new THREE.Vector2() }, uSize: { value: new THREE.Vector2(1, 1) },
-    uS0: { value: 0 }, uDir: { value: faceZ }, uFaceZ: { value: faceZ }, uCenterX: { value: centerX }, uHalfW: { value: halfW },
+    uS0: { value: 0 }, uHalfW: { value: 0.5 },
+    uN: { value: new THREE.Vector3(0, 0, 1) }, uAxis: { value: new THREE.Vector3(1, 0, 0) }, uCenterP: { value: new THREE.Vector3() },
     uMeshToCont: { value: meshToCont },
   };
   matU.set(mat, u);
-  mat.customProgramCacheKey = () => 'moduluxe-panel-gfx';
+  mat.customProgramCacheKey = () => 'moduluxe-panel-gfx2';
   mat.onBeforeCompile = (sh) => {
     Object.assign(sh.uniforms, u);
     sh.vertexShader = sh.vertexShader
@@ -260,12 +267,13 @@ function patchMaterial(mat, faceZ, meshToCont, centerX, halfW) {
 varying vec3 vGfxPos;
 varying vec3 vGfxN;
 uniform sampler2D uGfx;
-uniform float uHas, uOpacity, uReveal, uStripW, uS0, uDir, uFaceZ, uCenterX, uHalfW;
-uniform vec2 uCenter, uSize;`)
+uniform float uHas, uOpacity, uReveal, uStripW, uS0, uHalfW;
+uniform vec2 uCenter, uSize;
+uniform vec3 uN, uAxis, uCenterP;`)
       .replace('#include <map_fragment>', `#include <map_fragment>
 {
-  float onFace = step(0.5, vGfxN.z * uFaceZ);
-  float sx = uS0 + uHalfW + uDir * (vGfxPos.x - uCenterX);
+  float onFace = step(0.5, dot(normalize(vGfxN), uN));
+  float sx = uS0 + uHalfW + dot(vGfxPos - uCenterP, uAxis);
   vec2 gUv = (vec2(sx, vGfxPos.y) - uCenter) / uSize + 0.5;
   vec2 ins = step(vec2(0.0), gUv) * step(gUv, vec2(1.0));
   float wv = sx / uStripW;
@@ -281,36 +289,108 @@ uniform vec2 uCenter, uSize;`)
   mat.needsUpdate = true;
 }
 
+const toCont = (m, container) => { const mc = new THREE.Matrix4(); let p = m; while (p && p !== container) { mc.premultiply(p.matrix); p = p.parent; } return mc; };
+
+/** Closets: carve the OUTER faces (back, sides, door) out of a deep fabric mesh into one small mesh per face. */
+function splitShell(m, container, mc, center) {
+  const g = m.geometry, pos = g.attributes.position, idx = g.index, nTri = (idx ? idx.count : pos.count) / 3;
+  if (nTri < 1 || nTri > 5000) return [];
+  const vi = (t, k) => (idx ? idx.getX(t * 3 + k) : t * 3 + k);
+  const A = new THREE.Vector3(), B = new THREE.Vector3(), C = new THREE.Vector3(), n = new THREE.Vector3(), cen = new THREE.Vector3();
+  const tris = []; let maxA = 0;
+  for (let t = 0; t < nTri; t++) {
+    A.fromBufferAttribute(pos, vi(t, 0)).applyMatrix4(mc); B.fromBufferAttribute(pos, vi(t, 1)).applyMatrix4(mc); C.fromBufferAttribute(pos, vi(t, 2)).applyMatrix4(mc);
+    n.copy(B).sub(A).cross(C.clone().sub(A)); const area = n.length() / 2; if (area < 1e-9) continue; n.normalize();
+    cen.copy(A).add(B).add(C).multiplyScalar(1 / 3);
+    maxA = Math.max(maxA, area);
+    let face = null;
+    for (const f of FACES) { const d = FACE_DEF[f].n; if (n.x * d[0] + n.y * d[1] + n.z * d[2] > 0.7) face = f; }
+    if (face) {
+      const d = FACE_DEF[face].n, off = (cen.x - center.x) * d[0] + (cen.z - center.z) * d[2];
+      if (off <= 0) face = null;                 // faces inwards (the lining of the shell)
+    }
+    tris.push({ t, area, face });
+  }
+  const take = new Map();
+  for (const tr of tris) if (tr.face && tr.area >= maxA * 0.02) { if (!take.has(tr.face)) take.set(tr.face, []); take.get(tr.face).push(tr.t); }
+  if (!take.size) return [];
+  const gather = (list) => {
+    const out = new THREE.BufferGeometry();
+    for (const [name, at] of Object.entries(g.attributes)) {
+      const arr = new at.array.constructor(list.length * 3 * at.itemSize);
+      list.forEach((t, i) => { for (let k = 0; k < 3; k++) { const v = vi(t, k); for (let c2 = 0; c2 < at.itemSize; c2++) arr[(i * 3 + k) * at.itemSize + c2] = at.array[v * at.itemSize + c2]; } });
+      out.setAttribute(name, new THREE.BufferAttribute(arr, at.itemSize, at.normalized));
+    }
+    return out;
+  };
+  const used = new Set(); take.forEach((l) => l.forEach((t) => used.add(t)));
+  const rest = []; for (let t = 0; t < nTri; t++) if (!used.has(t)) rest.push(t);
+  const parts = [];
+  take.forEach((list, face) => {
+    const sm = new THREE.Mesh(gather(list), m.material.clone());
+    sm.name = `${m.name || 'paint'}|${face}`; sm.castShadow = m.castShadow; sm.receiveShadow = m.receiveShadow;
+    sm.position.copy(m.position); sm.quaternion.copy(m.quaternion); sm.scale.copy(m.scale);
+    sm.userData = { ...m.userData, gfxFace: face };
+    m.parent.add(sm); parts.push(sm);
+  });
+  if (rest.length) { m.geometry = gather(rest); m.userData.gfxRest = true; }
+  else { m.userData.gfxRest = true; m.visible = false; }
+  return parts;
+}
+
 /** Make sure the paint_color fabric of a panel is patched. Safe to call again after a recolor (clones lose the patch). */
 export function ensurePanel(container) {
   const sp = container.userData.snapPoints || [];
   const lm = sp.find((p) => p.name.startsWith('snap_LM')), rm = sp.find((p) => p.name.startsWith('snap_RM'));
   if (!lm || !rm) return null;
   container.updateMatrixWorld(true);
-  const faces = container.userData.gfxFaces || { front: { mats: [], top: 0 }, back: { mats: [], top: 0 } };
+  const sided = SIDED.test(container.userData.modelId || '');
+  const faces = emptyFaces();
+  const list = [];
   container.traverse((m) => {
-    if (!m.isMesh || m.userData.isMeta || !m.geometry) return;
+    if (!m.isMesh || m.userData.isMeta || !m.geometry || m.userData.gfxRest) return;
     const mats = Array.isArray(m.material) ? m.material : [m.material];
+    if (mats.some((mat) => mat && mat.name === PAINT_MAT)) list.push(m);
+  });
+  // the middle of the fabric, to tell the outside of a shell from its lining
+  const ub = new THREE.Box3();
+  if (sided) list.forEach((m) => { m.geometry.computeBoundingBox(); ub.union(m.geometry.boundingBox.clone().applyMatrix4(toCont(m, container))); });
+  const center = ub.isEmpty() ? new THREE.Vector3() : ub.getCenter(new THREE.Vector3());
+  const put = (face, m, mat, mc, wb) => {
+    if (!matU.has(mat)) patchMaterial(mat, mc.clone());
+    const F = faces[face];
+    F.mats.push(mat); F.meshes.push(m); F.top = Math.max(F.top, wb.max.y);
+    const side = face === 'left' || face === 'right';
+    F.lo = Math.min(F.lo, side ? wb.min.z : wb.min.x); F.hi = Math.max(F.hi, side ? wb.max.z : wb.max.x);
+    if (side) F.plane = (wb.min.x + wb.max.x) / 2;
+  };
+  const handle = (m) => {
+    const mats = Array.isArray(m.material) ? m.material : [m.material];
+    m.geometry.computeBoundingBox();
+    const mc = toCont(m, container), wb = m.geometry.boundingBox.clone().applyMatrix4(mc);
     mats.forEach((mat) => {
       if (!mat || mat.name !== PAINT_MAT) return;
-      if (matU.has(mat)) return;
-      m.geometry.computeBoundingBox();
-      const bb = m.geometry.boundingBox;
-      // mesh -> container space (local matrices only, so the spawn scale does not matter)
-      const mc = new THREE.Matrix4(); let p = m;
-      while (p && p !== container) { mc.premultiply(p.matrix); p = p.parent; }
-      const wb = bb.clone().applyMatrix4(mc);
-      if (wb.max.z - wb.min.z > MAX_SLAB) return;  // a deep box (closet, counter): not a panel face
-      const face = (wb.min.z + wb.max.z) / 2 >= 0 ? 'front' : 'back';
-      patchMaterial(mat, face === 'front' ? 1 : -1, mc.clone(), (lm.x + rm.x) / 2, Math.abs(rm.x - lm.x) / 2);
-      faces[face].mats.push(mat); faces[face].top = Math.max(faces[face].top, wb.max.y);
-      faces[face].mesh = m;
+      if (m.userData.gfxFace) return put(m.userData.gfxFace, m, mat, mc, wb);                                        // carved out earlier
+      if (wb.max.z - wb.min.z <= MAX_SLAB) return put((wb.min.z + wb.max.z) / 2 >= 0 ? 'front' : 'back', m, mat, mc, wb);   // flat panel: front or back
+      if (!sided) return;                                                                                              // a deep box (counter): not a panel face
+      if (wb.max.x - wb.min.x <= MAX_SLAB) return put((wb.min.x + wb.max.x) / 2 >= center.x ? 'right' : 'left', m, mat, mc, wb);   // a flat side wall
+      if (Array.isArray(m.material)) return;
+      splitShell(m, container, mc, center).forEach((sm) => { sm.geometry.computeBoundingBox(); put(sm.userData.gfxFace, sm, sm.material, toCont(sm, container), sm.geometry.boundingBox.clone().applyMatrix4(toCont(sm, container))); });
     });
-  });
-  // drop materials that were replaced (recolor clones)
-  for (const f of ['front', 'back']) faces[f].mats = faces[f].mats.filter((mat) => matU.has(mat) && isLive(container, mat));
+  };
+  list.forEach(handle);
+  // where each face sits, for the shader
+  for (const face of FACES) {
+    const F = faces[face], d = FACE_DEF[face], side = face === 'left' || face === 'right';
+    for (const mat of F.mats) {
+      const u = matU.get(mat); if (!u) continue;
+      u.uN.value.set(d.n[0], d.n[1], d.n[2]); u.uAxis.value.set(d.r[0], d.r[1], d.r[2]);
+      if (side) { u.uCenterP.value.set(F.plane, 0, (F.lo + F.hi) / 2); u.uHalfW.value = Math.max((F.hi - F.lo) / 2, 0.001); }
+      else { u.uCenterP.value.set((lm.x + rm.x) / 2, 0, 0); u.uHalfW.value = Math.abs(rm.x - lm.x) / 2; }
+    }
+  }
   container.userData.gfxFaces = faces;
-  container.userData.gfxEligible = faces.front.mats.length > 0;
+  container.userData.gfxEligible = sided ? FACES.some((f) => faces[f].mats.length > 0) : faces.front.mats.length > 0;
   return container.userData.gfxEligible ? faces : null;
 }
 function isLive(container, mat) {
@@ -328,15 +408,18 @@ function faceGeo(container, face) {
   const sp = container.userData.snapPoints, lm = sp.find((p) => p.name.startsWith('snap_LM')), rm = sp.find((p) => p.name.startsWith('snap_RM'));
   const ry = container.rotation.y, c = Math.cos(ry), s = Math.sin(ry);
   const W = (x, z) => new THREE.Vector3(container.position.x + x * c + z * s, 0, container.position.z - x * s + z * c);
-  const front = face === 'front';
-  const n = new THREE.Vector3(s, 0, c); if (!front) n.negate();
-  const r = new THREE.Vector3(c, 0, -s); if (!front) r.negate();
+  const D = (v) => new THREE.Vector3(v[0] * c + v[2] * s, 0, -v[0] * s + v[2] * c);
+  const def = FACE_DEF[face], n = D(def.n), r = D(def.r);
   const f = container.userData.gfxFaces[face];
-  let visible = f.mats.length > 0;
-  if (visible && f.mesh) { let o = f.mesh; while (o) { if (o.visible === false) { visible = false; break; } o = o.parent; } }
+  let L, R, w;
+  if (face === 'front') { L = W(lm.x, lm.z); R = W(rm.x, rm.z); w = Math.abs(rm.x - lm.x); }
+  else if (face === 'back') { L = W(rm.x, rm.z); R = W(lm.x, lm.z); w = Math.abs(rm.x - lm.x); }
+  else if (face === 'right') { L = W(f.plane, f.hi); R = W(f.plane, f.lo); w = f.hi - f.lo; }
+  else { L = W(f.plane, f.lo); R = W(f.plane, f.hi); w = f.hi - f.lo; }
+  const visible = f.meshes.some((m) => { let o = m; while (o) { if (o.visible === false) return false; o = o.parent; } return true; });
   // when there is no fabric on this side: can the user switch it on (back panel toggle), or does the model simply not have it (door leaf)?
-  const canTurnOn = (container.userData.toggleMeshes || []).some((t) => /back_panel/i.test(t.name));
-  return { L: front ? W(lm.x, lm.z) : W(rm.x, rm.z), R: front ? W(rm.x, rm.z) : W(lm.x, lm.z), r, n, w: Math.abs(rm.x - lm.x), top: f.top, hasFabric: visible, canTurnOn };
+  const canTurnOn = face === 'back' && (container.userData.toggleMeshes || []).some((t) => /back_panel/i.test(t.name));
+  return { L, R, r, n, w, top: f.top, hasFabric: visible, canTurnOn };
 }
 const adj = (a, b) => a.R.distanceTo(b.L) < JOIN_TOL && a.r.dot(b.r) > -0.5;
 
@@ -385,7 +468,7 @@ export function buildGraph(itemGroup, items) {
   for (const c of itemGroup.children) {
     const uid = c.userData.uid; if (!uid || c.userData.isArrayClone) continue;
     if (!c.userData.gfxEligible) continue;
-    for (const face of ['front', 'back']) { if (c.userData.gfxFaces[face].mats.length) geo.set(faceKey(uid, face), faceGeo(c, face)); }
+    for (const face of FACES) { if (c.userData.gfxFaces[face].mats.length) geo.set(faceKey(uid, face), faceGeo(c, face)); }
   }
   const bySet = new Map();
   for (const [k] of geo) {
@@ -413,7 +496,7 @@ export function applyGraph(itemGroup, items, graph) {
   for (const c of itemGroup.children) {
     const uid = c.userData.uid, faces = c.userData.gfxFaces;
     if (!uid || !c.userData.gfxEligible) continue;
-    for (const face of ['front', 'back']) {
+    for (const face of FACES) {
       const key = faceKey(uid, face), set = g.setOfKey.get(key), gx = set && g.itemByUid.get(uid)?.gfx?.[face], im = gx && gx.img ? getImage(gx.img) : null;
       for (const mat of faces[face].mats) {
         const u = matU.get(mat); if (!u) continue;
@@ -431,7 +514,7 @@ export function tickGraphics(itemGroup, now) {
   let busy = false;
   for (const c of itemGroup.children) {
     const faces = c.userData.gfxFaces; if (!faces) continue;
-    for (const face of ['front', 'back']) for (const mat of faces[face].mats) {
+    for (const face of FACES) for (const mat of faces[face].mats) {
       const r = reveals.get(mat), u = matU.get(mat); if (!r || !u) continue;
       const t = Math.min(1, (now - r.t0) / 1150), e = t < 0.5 ? 4 * t * t * t : 1 - Math.pow(-2 * t + 2, 3) / 2;
       u.uReveal.value = e; if (t >= 1) reveals.delete(mat); else busy = true;
@@ -445,7 +528,7 @@ export function graphSignature(itemGroup, items) {
   for (const c of itemGroup.children) {
     if (!c.userData.gfxEligible) continue;
     const it = items.find((i) => i.uid === c.userData.uid);
-    s += `${c.userData.uid}:${c.position.x.toFixed(3)},${c.position.z.toFixed(3)},${c.rotation.y.toFixed(3)}:${c.userData.gfxFaces.back.mesh && c.userData.gfxFaces.back.mesh.visible ? 1 : 0}:${it?.gfx ? JSON.stringify(it.gfx) : ''};`;
+    s += `${c.userData.uid}:${c.position.x.toFixed(3)},${c.position.z.toFixed(3)},${c.rotation.y.toFixed(3)}:${FACES.map((f) => (c.userData.gfxFaces[f].meshes.some((m) => m.visible) ? 1 : 0)).join('')}:${it?.gfx ? JSON.stringify(it.gfx) : ''};`;
   }
   return s;
 }
@@ -473,7 +556,7 @@ export function opCleanup(items) {
   return mapItems(items, (i) => {
     if (!i.gfx) return null;
     const g = { ...i.gfx };
-    for (const f of ['front', 'back']) if (g[f] && !g[f].img) delete g[f];
+    for (const f of Object.keys(g)) if (g[f] && !g[f].img) delete g[f];
     return { ...i, gfx: Object.keys(g).length ? g : undefined };
   });
 }
@@ -519,4 +602,4 @@ export function opAdd(graph, items, set, key) {
   for (const k of keys) out = setFace(out, k, { ...g, set: set.id, cx: g.cx + delta });
   return out;
 }
-export const usedImageIds = (items) => { const s = new Set(); items.forEach((i) => { if (i.gfx) for (const f of ['front', 'back']) if (i.gfx[f]?.img) s.add(i.gfx[f].img); }); return s; };
+export const usedImageIds = (items) => { const s = new Set(); items.forEach((i) => { if (i.gfx) for (const f of Object.keys(i.gfx)) if (i.gfx[f]?.img) s.add(i.gfx[f].img); }); return s; };
