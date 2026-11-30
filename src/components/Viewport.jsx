@@ -2733,6 +2733,27 @@ export default function Viewport({ config, floorSize, sceneItems, onSceneItemsCh
       };
     }
     const perf = perfQs.get('perf') === '1' ? createPerfOverlay() : null;
+    // ?diag=1: what this machine renders with and which model files it really received (to compare two computers)
+    let diagEl = null;
+    if (perfQs.get('diag') === '1') {
+      const gl = renderer.getContext(), ext = gl.getExtension('WEBGL_debug_renderer_info');
+      const head = [
+        'app ' + (window.__APP_VERSION__ || '') + ' · ' + new Date().toISOString(),
+        'GPU: ' + (ext ? gl.getParameter(ext.UNMASKED_RENDERER_WEBGL) : gl.getParameter(gl.RENDERER)),
+        'vendor: ' + (ext ? gl.getParameter(ext.UNMASKED_VENDOR_WEBGL) : gl.getParameter(gl.VENDOR)),
+        'maxTex ' + gl.getParameter(gl.MAX_TEXTURE_SIZE) + ' · depth bits ' + gl.getParameter(gl.DEPTH_BITS) + ' · dpr ' + window.devicePixelRatio + ' · logDepth ' + renderer.capabilities.logarithmicDepthBuffer,
+        'UA: ' + navigator.userAgent,
+      ];
+      diagEl = document.createElement('div');
+      diagEl.style.cssText = 'position:fixed;right:8px;top:8px;z-index:9999;max-width:560px;max-height:70vh;overflow:auto;padding:8px 10px;background:rgba(0,0,0,.82);color:#9cf;font:11px/1.4 ui-monospace,Menlo,monospace;border-radius:6px;white-space:pre-wrap;word-break:break-all';
+      const body = document.createElement('div'), btn = document.createElement('button');
+      btn.textContent = 'Copy report'; btn.style.cssText = 'margin-bottom:6px;padding:3px 8px;cursor:pointer';
+      const report = () => head.join('\n') + '\n\nMODELS (' + (window.__modelLog || []).length + '):\n' + (window.__modelLog || []).map(m => `${m.url} | ${m.bytes} B | etag ${m.etag} | modified ${m.lastModified} | age ${m.age} | ${m.cache} ${m.via} | ${m.cacheControl}`).join('\n');
+      btn.onclick = () => { navigator.clipboard?.writeText(report()); btn.textContent = 'Copied'; setTimeout(() => (btn.textContent = 'Copy report'), 1500); };
+      diagEl.append(btn, body); document.body.appendChild(diagEl);
+      const iv = setInterval(() => { body.textContent = report(); }, 1000);
+      diagEl._iv = iv;
+    }
     (function animate() {
       raf = requestAnimationFrame(animate);
       const now = performance.now();
@@ -2850,7 +2871,7 @@ export default function Viewport({ config, floorSize, sceneItems, onSceneItemsCh
 
     return () => {
       cancelAnimationFrame(raf);
-      perf?.dispose();
+      perf?.dispose(); if (diagEl) { clearInterval(diagEl._iv); diagEl.remove(); }
       canvas.removeEventListener('pointermove', wakeEv);
       window.removeEventListener('pointermove', wakeDrag);
       WAKE_EVENTS.forEach(ev => window.removeEventListener(ev, wakeEv));

@@ -323,7 +323,13 @@ const modelCache = new Map();
 export function loadModel(url) {
   if (modelCache.has(url)) return modelCache.get(url);
   const promise = fetch(url)
-    .then(r => { if (!r.ok) throw new Error(`HTTP ${r.status}: ${url}`); return r.arrayBuffer(); })
+    .then(r => {
+      if (!r.ok) throw new Error(`HTTP ${r.status}: ${url}`);
+      const h = (n) => r.headers.get(n) || '';
+      const entry = { url: decodeURIComponent(url.split('?')[0]).split('/').slice(-3).join('/'), etag: h('etag'), lastModified: h('last-modified'), age: h('age'), cache: h('x-cache') || h('x-served-by'), via: h('via'), cacheControl: h('cache-control'), bytes: 0 };
+      (window.__modelLog || (window.__modelLog = [])).push(entry);   // read by the ?diag=1 overlay
+      return r.arrayBuffer().then(buf => { entry.bytes = buf.byteLength; return buf; });
+    })
     .then(buf => { const { json, bin } = parseGLB(buf); return buildScene(json, bin); });
   modelCache.set(url, promise);
   return promise;
