@@ -90,7 +90,7 @@ export default function GraphicEditor({ engRef, items, edit, msg, onSelectKey, o
     const ir = img ? { x: mx(g.cx - w / 2), y: my(cy + h / 2), w: w * k, h: h * k } : null;
     if (img) { c.globalAlpha = 0.28; c.drawImage(img.canvas, ir.x, ir.y, ir.w, ir.h); c.globalAlpha = 1; }
     set.keys.forEach((key, i) => {
-      const geo = graph.geo.get(key), x = mx(set.s0.get(key)), y = my(geo.top), tw = geo.w * k, th = geo.top * k;
+      const geo = graph.geo.get(key), x = mx(set.s0.get(key)), y = my(geo.top), tw = geo.w * k, th = Math.max(geo.top - (set.par.has(key) ? geo.bot : Math.min(geo.bot, 0.05)), 0.05) * k;
       c.save(); c.beginPath(); c.rect(x, y, tw, th); c.clip();
       c.fillStyle = '#fbfaf7'; c.fillRect(x, y, tw, th);
       if (!geo.hasFabric) {
@@ -105,7 +105,7 @@ export default function GraphicEditor({ engRef, items, edit, msg, onSelectKey, o
       c.fillStyle = '#fff'; c.font = '700 12px Figtree,system-ui,sans-serif'; c.textAlign = 'center'; c.textBaseline = 'middle';
       c.fillText(String(i + 1), bx, by + 0.5);
       const nx = set.keys[i + 1];
-      if (nx && geo.r.dot(graph.geo.get(nx).r) < 0.99) {
+      if (nx && !set.par.has(nx) && !set.par.has(key) && geo.r.dot(graph.geo.get(nx).r) < 0.99) {
         const cx = x + tw;
         c.save(); c.setLineDash([4, 4]); c.strokeStyle = '#b48b31'; c.lineWidth = 1.5; c.beginPath(); c.moveTo(cx, y0 - 4); c.lineTo(cx, y0 + set.top * k + 4); c.stroke(); c.restore();
         c.fillStyle = '#7a5a14'; c.font = '600 10px Figtree,system-ui,sans-serif'; c.textBaseline = 'alphabetic'; c.fillText('corner', cx, y0 - 8);

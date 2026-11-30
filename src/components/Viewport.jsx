@@ -1,7 +1,7 @@
 import React, { useEffect, useRef } from 'react';
 import * as THREE from 'three';
 import { OrbitControls } from 'three/examples/jsm/controls/OrbitControls.js';
-import { ensurePanel, isGraphicPanel, buildGraph, applyGraph, tickGraphics, graphSignature, faceKey, splitKey, canAdd, opUpdate, onImagesChanged, ensureImages, usedImageIds, setMaxTexture, gfxMemoryMB, FACES } from '../three/panelGraphics.js';
+import { ensurePanel, hasFaceAbove, isGraphicPanel, buildGraph, applyGraph, tickGraphics, graphSignature, faceKey, splitKey, canAdd, opUpdate, onImagesChanged, ensureImages, usedImageIds, setMaxTexture, gfxMemoryMB, FACES } from '../three/panelGraphics.js';
 import { createFloorSlab } from '../three/floorSlab.js';
 import { createContactShadows } from '../three/contactShadows.js';
 import { EXRLoader } from 'three/examples/jsm/loaders/EXRLoader.js';
@@ -1734,6 +1734,7 @@ export default function Viewport({ config, floorSize, sceneItems, onSceneItemsCh
         const g = gfxGraph.geo.get(b.key);
         if (!g) { b.el.style.display = 'none'; continue; }
         const c = gfxFaceCenter(g); c.y = g.top + 0.12;
+        if (hasFaceAbove(gfxGraph, b.key)) c.y = (g.bot + g.top) / 2;   // something sits on top of this face (a header on a panel): its badge goes mid-height
         const facing = g.n.dot(camera.position.clone().sub(c)) > 0;
         v.copy(c).project(camera);
         const hide = !facing || v.z > 1;
@@ -1749,9 +1750,10 @@ export default function Viewport({ config, floorSize, sceneItems, onSceneItemsCh
       if (!g0) return;
       const keys = set ? set.keys : [key], box = new THREE.Box3();
       keys.forEach(k => { const g = graph.geo.get(k); box.expandByPoint(g.L); box.expandByPoint(g.R); });
-      const target = box.getCenter(new THREE.Vector3()); target.y = g0.top * 0.5;
+      const hTop = Math.max(...keys.map(k => graph.geo.get(k).top), g0.top);
+      const target = box.getCenter(new THREE.Vector3()); target.y = hTop * 0.5;
       // fit the whole graphic (width x height) in view with margin, using the real camera fov/aspect
-      const size = box.getSize(new THREE.Vector3()), W = Math.max(Math.hypot(size.x, size.z), 0.6), H = Math.max(g0.top, 0.6);
+      const size = box.getSize(new THREE.Vector3()), W = Math.max(Math.hypot(size.x, size.z), 0.6), H = Math.max(hTop, 0.6);
       const tanV = Math.tan(THREE.MathUtils.degToRad(camera.fov) / 2), tanH = tanV * Math.max(camera.aspect, 0.5);
       const dist = Math.min(Math.max(Math.max(H / (2 * tanV), W / (2 * tanH)) * 1.7 + 0.8, 4), 30);
       let dir = g0.n.clone();

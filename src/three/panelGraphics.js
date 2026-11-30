@@ -26,8 +26,10 @@ export const FACE_LABEL = { front: 'Front', back: 'Back', left: 'Left side', rig
 // outward normal and left-to-right direction (seen from outside) of each face, in container space
 const FACE_DEF = { front: { n: [0, 0, 1], r: [1, 0, 0] }, back: { n: [0, 0, -1], r: [-1, 0, 0] }, right: { n: [1, 0, 0], r: [0, 0, -1] }, left: { n: [-1, 0, 0], r: [0, 0, 1] } };
 const SIDED = /^storage_/;                    // models whose side walls and deep shell (closets) can carry graphics too
-const emptyFaces = () => Object.fromEntries(FACES.map((f) => [f, { mats: [], meshes: [], top: 0, lo: Infinity, hi: -Infinity, plane: 0 }]));
+const NOSNAP = /^header_full_panel$/;         // flat models without snap_LM/RM: the ends of the fabric stand in for them
+const emptyFaces = () => Object.fromEntries(FACES.map((f) => [f, { mats: [], meshes: [], top: 0, bot: Infinity, lo: Infinity, hi: -Infinity, plane: 0, zc: 0 }]));
 const MAX_SLAB = 0.25;                        // metres: thickest fabric piece we treat as a panel face (flat slabs ~0.003, door leaves ~0.17)
+const V_TOL = 0.05, STACK_TOL = 0.15;         // metres: a face sits "on top of" another when its bottom meets the other's top and both ends line up
 const JOIN_TOL = 0.2;                         // metres: ends closer than this are "touching"
 const PDF_URL = 'https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.min.js';
 const PDF_WORKER_URL = 'https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.worker.min.js';
@@ -348,7 +350,8 @@ function splitShell(m, container, mc, center) {
 export function ensurePanel(container) {
   const sp = container.userData.snapPoints || [];
   const lm = sp.find((p) => p.name.startsWith('snap_LM')), rm = sp.find((p) => p.name.startsWith('snap_RM'));
-  if (!lm || !rm) return null;
+  const noSnap = !lm || !rm;
+  if (noSnap && !NOSNAP.test(container.userData.modelId || '')) return null;
   container.updateMatrixWorld(true);
   const sided = SIDED.test(container.userData.modelId || '');
   const faces = emptyFaces();
@@ -366,7 +369,7 @@ export function ensurePanel(container) {
     if (!matU.has(mat)) patchMaterial(mat, mc.clone());
     matCenter.set(mat, wb.getCenter(new THREE.Vector3()));
     const F = faces[face];
-    F.mats.push(mat); F.meshes.push(m); F.top = Math.max(F.top, wb.max.y);
+    F.mats.push(mat); F.meshes.push(m); F.top = Math.max(F.top, wb.max.y); F.bot = Math.min(F.bot, wb.min.y); F.zc = (wb.min.z + wb.max.z) / 2;
     const side = face === 'left' || face === 'right';
     F.lo = Math.min(F.lo, side ? wb.min.z : wb.min.x); F.hi = Math.max(F.hi, side ? wb.max.z : wb.max.x);
     if (side) F.plane = (wb.min.x + wb.max.x) / 2;
@@ -394,6 +397,7 @@ export function ensurePanel(container) {
       u.uN.value.set(d.n[0], d.n[1], d.n[2]); u.uAxis.value.set(d.r[0], d.r[1], d.r[2]);
       const wc = matCenter.get(mat); if (wc) u.uMid.value = wc.x * d.n[0] + wc.y * d.n[1] + wc.z * d.n[2];
       if (side) { u.uCenterP.value.set(F.plane, 0, (F.lo + F.hi) / 2); u.uHalfW.value = Math.max((F.hi - F.lo) / 2, 0.001); }
+      else if (noSnap) { u.uCenterP.value.set((F.lo + F.hi) / 2, 0, 0); u.uHalfW.value = Math.max((F.hi - F.lo) / 2, 0.001); }
       else { u.uCenterP.value.set((lm.x + rm.x) / 2, 0, 0); u.uHalfW.value = Math.abs(rm.x - lm.x) / 2; }
     }
   }
@@ -425,12 +429,13 @@ function snapPair(container, face) {
   return { lm: best(L, (p) => -p.x), rm: best(R, (p) => p.x) };
 }
 function faceGeo(container, face) {
-  const { lm, rm } = snapPair(container, face);
+  const f = container.userData.gfxFaces[face];
+  let { lm, rm } = snapPair(container, face);
+  if (!lm || !rm) { lm = { x: f.lo, z: f.zc }; rm = { x: f.hi, z: f.zc }; }
   const ry = container.rotation.y, c = Math.cos(ry), s = Math.sin(ry);
   const W = (x, z) => new THREE.Vector3(container.position.x + x * c + z * s, 0, container.position.z - x * s + z * c);
   const D = (v) => new THREE.Vector3(v[0] * c + v[2] * s, 0, -v[0] * s + v[2] * c);
   const def = FACE_DEF[face], n = D(def.n), r = D(def.r);
-  const f = container.userData.gfxFaces[face];
   let L, R, w;
   if (face === 'front') { L = W(lm.x, lm.z); R = W(rm.x, rm.z); w = Math.abs(rm.x - lm.x); }
   else if (face === 'back') { L = W(rm.x, rm.z); R = W(lm.x, lm.z); w = Math.abs(rm.x - lm.x); }
@@ -439,49 +444,75 @@ function faceGeo(container, face) {
   const visible = f.meshes.some((m) => { let o = m; while (o) { if (o.visible === false) return false; o = o.parent; } return true; });
   // when there is no fabric on this side: can the user switch it on (back panel toggle), or does the model simply not have it (door leaf)?
   const canTurnOn = face === 'back' && (container.userData.toggleMeshes || []).some((t) => /back_panel/i.test(t.name));
-  return { L, R, r, n, w, top: f.top, hasFabric: visible, canTurnOn };
+  return { L, R, r, n, w, top: f.top, bot: Math.min(f.bot, f.top), hasFabric: visible, canTurnOn };
 }
-const adj = (a, b) => a.R.distanceTo(b.L) < JOIN_TOL && a.r.dot(b.r) > -0.5;
+const vOverlap = (a, b) => Math.min(a.top, b.top) - Math.max(a.bot, b.bot) > 0.05;
+const adj = (a, b) => a.R.distanceTo(b.L) < JOIN_TOL && a.r.dot(b.r) > -0.5 && vOverlap(a, b);
+/** b sits right on top of a: same plane, bottom on a's top, same width */
+const stackedOn = (b, a) => a.n.dot(b.n) > 0.99 && Math.abs(b.bot - a.top) < V_TOL && Math.abs(b.L.clone().sub(a.L).dot(a.n)) < 0.1
+  && Math.abs(b.L.clone().sub(a.L).dot(a.r)) < STACK_TOL && Math.abs(b.R.clone().sub(a.R).dot(a.r)) < STACK_TOL;
+/** Is there another face right on top of this one (a header over a panel)? Its badge then sits mid-height. */
+export function hasFaceAbove(graph, key) {
+  const a = graph.geo.get(key); if (!a) return false;
+  for (const [k, b] of graph.geo) if (k !== key && stackedOn(b, a)) return true;
+  return false;
+}
+function stackParents(keys, geo) {
+  const m = new Map();
+  for (const b of keys) for (const a of keys) if (a !== b && stackedOn(geo.get(b), geo.get(a))) { m.set(b, a); break; }
+  return m;
+}
 
-/** One simple path through the faces (what snap points do), or null if they are not a single path. */
+/** One simple path through the faces (what snap points do), with any faces stacked on top following their base; or null if they are not that. */
 function buildChain(keys, geo) {
   if (!keys.length) return [];
+  const par = stackParents(keys, geo), bases = keys.filter((k) => !par.has(k));
+  if (!bases.length) return null;
   const next = new Map(), hasPrev = new Set();
-  for (const a of keys) {
+  for (const a of bases) {
     let best = null, bd = JOIN_TOL;
-    for (const b of keys) {
-      if (a === b) continue;
+    for (const b of bases) {
+      if (a === b || !vOverlap(geo.get(a), geo.get(b))) continue;
       const d = geo.get(a).R.distanceTo(geo.get(b).L);
       if (d < bd && geo.get(a).r.dot(geo.get(b).r) > -0.5) { bd = d; best = b; }
     }
     if (best) { next.set(a, best); hasPrev.add(best); }
   }
-  const starts = keys.filter((k) => !hasPrev.has(k));
+  const starts = bases.filter((k) => !hasPrev.has(k));
   // a closed ring (the four sides of a closet): every face has a successor; walk it from the first face
-  if (starts.length === 0 && keys.length > 2 && keys.every((k) => next.has(k))) starts.push(keys[0]);
+  if (starts.length === 0 && bases.length > 2 && bases.every((k) => next.has(k))) starts.push(bases[0]);
   if (starts.length !== 1) return null;
   const out = [], seen = new Set();
   let cur = starts[0];
   while (cur && !seen.has(cur)) { out.push(cur); seen.add(cur); cur = next.get(cur); }
-  return out.length === keys.length ? out : null;
+  if (out.length !== bases.length) return null;
+  // faces stacked on top, lowest first
+  let pending = keys.filter((k) => par.has(k));
+  while (pending.length) {
+    const ready = pending.filter((k) => out.includes(par.get(k)));
+    if (!ready.length) return null;
+    out.push(...ready); pending = pending.filter((k) => !ready.includes(k));
+  }
+  return out;
 }
 function components(keys, geo) {
   const par = keys.map((_, i) => i), find = (i) => (par[i] === i ? i : (par[i] = find(par[i])));
-  for (let i = 0; i < keys.length; i++) for (let j = i + 1; j < keys.length; j++) if (adj(geo.get(keys[i]), geo.get(keys[j])) || adj(geo.get(keys[j]), geo.get(keys[i]))) par[find(i)] = find(j);
+  for (let i = 0; i < keys.length; i++) for (let j = i + 1; j < keys.length; j++) { const a = geo.get(keys[i]), b = geo.get(keys[j]); if (adj(a, b) || adj(b, a) || stackedOn(a, b) || stackedOn(b, a)) par[find(i)] = find(j); }
   const groups = new Map();
   keys.forEach((k, i) => { const r = find(i); if (!groups.has(r)) groups.set(r, []); groups.get(r).push(k); });
   return [...groups.values()];
 }
-/** Order the faces and give each its place on the strip. */
+/** Order the faces and give each its place on the strip. A face stacked on another takes the same stretch of the strip. */
 function layout(keys, geo) {
-  const chain = buildChain(keys, geo) || keys.slice();
-  const s0 = new Map(); let s = 0;
-  chain.forEach((k, i) => {
-    const f = geo.get(k);
-    if (i > 0) { const pv = geo.get(chain[i - 1]); if (pv.r.dot(f.r) > 0.99) s += Math.max(0, f.L.clone().sub(pv.R).dot(pv.r)); }
-    s0.set(k, s); s += f.w;
+  const chain = buildChain(keys, geo) || keys.slice(), par = stackParents(chain, geo);
+  const s0 = new Map(); let s = 0, prev = null;
+  chain.forEach((k) => {
+    const f = geo.get(k), p = par.get(k);
+    if (p && s0.has(p)) { s0.set(k, s0.get(p) + f.L.clone().sub(geo.get(p).L).dot(geo.get(p).r)); return; }
+    if (prev) { const pv = geo.get(prev); if (pv.r.dot(f.r) > 0.99) s += Math.max(0, f.L.clone().sub(pv.R).dot(pv.r)); }
+    s0.set(k, s); s += f.w; prev = k;
   });
-  return { chain, s0, stripW: Math.max(s, 0.01), top: Math.max(...chain.map((k) => geo.get(k).top), 0.1) };
+  return { chain, s0, par, stripW: Math.max(s, 0.01), top: Math.max(...chain.map((k) => geo.get(k).top), 0.1) };
 }
 
 /** Everything the editor and the shader need, computed from the live scene. */
@@ -503,7 +534,7 @@ export function buildGraph(itemGroup, items) {
   for (const [id, keys] of bySet) {
     components(keys, geo).forEach((ck, i) => {
       const L = layout(ck, geo), g = itemByUid.get(splitKey(ck[0]).uid).gfx[splitKey(ck[0]).face];
-      const set = { id, part: i, keys: L.chain, s0: L.s0, stripW: L.stripW, top: L.top, g };
+      const set = { id, part: i, keys: L.chain, s0: L.s0, par: L.par, stripW: L.stripW, top: L.top, g };
       sets.push(set); L.chain.forEach((k) => setOfKey.set(k, set));
     });
   }
