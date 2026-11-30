@@ -25,8 +25,8 @@ export const FACES = ['front', 'back', 'left', 'right'];
 export const FACE_LABEL = { front: 'Front', back: 'Back', left: 'Left side', right: 'Right side' };
 // outward normal and left-to-right direction (seen from outside) of each face, in container space
 const FACE_DEF = { front: { n: [0, 0, 1], r: [1, 0, 0] }, back: { n: [0, 0, -1], r: [-1, 0, 0] }, right: { n: [1, 0, 0], r: [0, 0, -1] }, left: { n: [-1, 0, 0], r: [0, 0, 1] } };
-const SIDED = /^storage_/;                    // models whose side walls and deep shell (closets) can carry graphics too
-const NOSNAP = /^header_(full|half|rectangle|square)(_panel)?$/;   // flat models without snap_LM/RM: the ends of the fabric stand in for them
+const SIDED = /^(storage_|header_(full|half|double)_panels)/;   // models whose side walls and deep shell (closets, 4-face headers) can carry graphics too
+const NOSNAP = /^header_/;   // flat models without snap_LM/RM: the ends of the fabric stand in for them
 const emptyFaces = () => Object.fromEntries(FACES.map((f) => [f, { mats: [], meshes: [], top: 0, bot: Infinity, lo: Infinity, hi: -Infinity, plane: 0, zc: 0 }]));
 const MAX_SLAB = 0.25;                        // metres: thickest fabric piece we treat as a panel face (flat slabs ~0.003, door leaves ~0.17)
 const V_TOL = 0.05, STACK_TOL = 0.15;         // metres: a face sits "on top of" another when its bottom meets the other's top and both ends line up
@@ -420,7 +420,7 @@ export const splitKey = (k) => { const i = k.lastIndexOf('|'); return { uid: k.s
 function snapPair(container, face) {
   const sp = container.userData.snapPoints || [];
   const L = sp.filter((p) => p.name.startsWith('snap_LM')), R = sp.filter((p) => p.name.startsWith('snap_RM'));
-  if (!SIDED.test(container.userData.modelId || '') || (face !== 'front' && face !== 'back')) return { lm: L[0], rm: R[0] };
+  if (!L.length || !R.length || !SIDED.test(container.userData.modelId || '') || (face !== 'front' && face !== 'back')) return { lm: L[0], rm: R[0] };
   const sign = face === 'front' ? 1 : -1;
   const best = (arr, wide) => {
     const zMax = Math.max(...arr.map((p) => p.z * sign)), near = arr.filter((p) => p.z * sign > zMax - 0.05);
