@@ -1531,6 +1531,7 @@ export default function Viewport({ config, floorSize, sceneItems, onSceneItemsCh
       const dragged = rightDown && Math.hypot(e.clientX - rightDown.x, e.clientY - rightDown.y) > 5;
       rightDown = null;
       if (dragged) return;
+      if (gfxEditRef.current) { onRadialMenuRef.current?.(null); return; }   // graphic mode: no radial menu
       if (captureModeRef.current) return;
       // In draw mode, still allow right-click on existing walls/columns/doors
 

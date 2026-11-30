@@ -283,6 +283,7 @@ function AppMain() {
     setGfxEdit({ key });
     if (focus) setTimeout(() => eng.gfx.focus(key), 120);
   }, []);
+  useEffect(() => { if (gfxEdit) { setRadialMenu(null); setHoverTooltip(null); } }, [!!gfxEdit]);   // graphic mode owns the viewport: no radial menu or hint
   const gfxEditRefApp = useRef(null);
   gfxEditRefApp.current = gfxEdit;
   const gfxBadge = useCallback((key) => {
@@ -1225,7 +1226,7 @@ function AppMain() {
       )}
 
       {/* Hover tooltip */}
-      {hoverTooltip && !captureMode && (
+      {hoverTooltip && !captureMode && !gfxEdit && (
         <div style={{
           position: 'fixed',
           left: hoverTooltip.x + 14,
