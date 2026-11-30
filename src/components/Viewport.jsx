@@ -1767,6 +1767,7 @@ export default function Viewport({ config, floorSize, sceneItems, onSceneItemsCh
       raycaster.setFromCamera(gfxNdc, camera);
       if (!gfxGraph) return null;
       for (const h of raycaster.intersectObjects(itemGroup.children, true)) {
+        if (h.object.userData.isMeta || h.object.userData.isWallOutline || !h.object.visible) continue;   // selection helpers / hidden meshes are not surfaces
         let c = h.object; while (c && c.parent !== itemGroup) c = c.parent;
         if (!c || !c.userData.gfxEligible) return null;
         const mat = Array.isArray(h.object.material) ? h.object.material[h.face.materialIndex] : h.object.material;
