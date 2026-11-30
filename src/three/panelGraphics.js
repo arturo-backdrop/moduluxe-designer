@@ -617,11 +617,14 @@ export function opDetach(graph, items, key) {
   const out = removeFace(graph, items, key);
   return setFace(out, key, { set: newId('g'), img: null, cx: 0, oy: 0, scale: 1, bw: 1, bh: 1, fit: 'fill' });
 }
-/** Add a face to a set (taking it out of any set it had). The graphic stays where it was. */
+/** Add a face to a set (taking it out of any set it had). The graphic grows to cover the new strip, on whichever side the face joins. */
 export function opAdd(graph, items, set, key) {
   let out = removeFace(graph, items, key);
   const keys = [...set.keys, key], L = layout(keys, graph.geo), anchor = set.keys[0], delta = L.s0.get(anchor) - set.s0.get(anchor), g = set.g;
-  for (const k of keys) out = setFace(out, k, { ...g, set: set.id, cx: g.cx + delta });
+  const im = g.img ? getImage(g.img) : null;
+  // with an image: refit it to the longer strip (the strip's centre is the same whether the new panel went left or right)
+  const patch = im ? { fit: g.fit || 'fill', scale: 1, oy: 0, cx: L.stripW / 2, ...fillBase(L.stripW, L.top, im.aspect, g.fit || 'fill') } : { cx: g.cx + delta };
+  for (const k of keys) out = setFace(out, k, { ...g, set: set.id, ...patch });
   return out;
 }
 export const usedImageIds = (items) => { const s = new Set(); items.forEach((i) => { if (i.gfx) for (const f of Object.keys(i.gfx)) if (i.gfx[f]?.img) s.add(i.gfx[f].img); }); return s; };
