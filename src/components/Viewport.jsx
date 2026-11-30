@@ -2656,7 +2656,7 @@ export default function Viewport({ config, floorSize, sceneItems, onSceneItemsCh
         setGroupOutline(uids, true);
       },
     };
-    if (externalEngRef) externalEngRef.current = engRef.current;
+    if (externalEngRef) externalEngRef.current = engRef.current; window.__eng = engRef.current; window.__THREE_cam = camera;
     handleGroup.visible = modeRef.current === 'draw';
 
     // ── Zoom from toolbar ──────────────────────────────────────

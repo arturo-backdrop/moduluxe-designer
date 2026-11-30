@@ -365,13 +365,15 @@ export function ensurePanel(container) {
   const ub = new THREE.Box3();
   if (sided) list.forEach((m) => { m.geometry.computeBoundingBox(); ub.union(m.geometry.boundingBox.clone().applyMatrix4(toCont(m, container))); });
   const center = ub.isEmpty() ? new THREE.Vector3() : ub.getCenter(new THREE.Vector3());
+  const zs = sp.filter((q) => /^snap_[LR]M/.test(q.name)).map((q) => q.z), zFront = zs.length ? Math.max(...zs) : Infinity, zBack = zs.length ? Math.min(...zs) : -Infinity;
   const put = (face, m, mat, mc, wb) => {
     if (!matU.has(mat)) patchMaterial(mat, mc.clone());
     matCenter.set(mat, wb.getCenter(new THREE.Vector3()));
     const F = faces[face];
     F.mats.push(mat); F.meshes.push(m); F.top = Math.max(F.top, wb.max.y); F.bot = Math.min(F.bot, wb.min.y); F.zc = (wb.min.z + wb.max.z) / 2;
     const side = face === 'left' || face === 'right';
-    F.lo = Math.min(F.lo, side ? wb.min.z : wb.min.x); F.hi = Math.max(F.hi, side ? wb.max.z : wb.max.x);
+    // a side wall cannot reach past the module's front/back planes: the edge of an ajar door leaf swings out beyond them and would break the join with the neighbour
+    F.lo = Math.min(F.lo, side ? Math.max(wb.min.z, zBack - 0.03) : wb.min.x); F.hi = Math.max(F.hi, side ? Math.min(wb.max.z, zFront + 0.03) : wb.max.x);
     if (side) F.plane = (wb.min.x + wb.max.x) / 2;
   };
   const handle = (m) => {
@@ -385,7 +387,9 @@ export function ensurePanel(container) {
       if (!sided) return;                                                                                              // a deep box (counter): not a panel face
       if (wb.max.x - wb.min.x <= MAX_SLAB) return put((wb.min.x + wb.max.x) / 2 >= center.x ? 'right' : 'left', m, mat, mc, wb);   // a flat side wall
       if (Array.isArray(m.material)) return;
-      splitShell(m, container, mc, center).forEach((sm) => { sm.geometry.computeBoundingBox(); put(sm.userData.gfxFace, sm, sm.material, toCont(sm, container), sm.geometry.boundingBox.clone().applyMatrix4(toCont(sm, container))); });
+      splitShell(m, container, mc, center).forEach((sm) => {
+        sm.geometry.computeBoundingBox(); put(sm.userData.gfxFace, sm, sm.material, toCont(sm, container), sm.geometry.boundingBox.clone().applyMatrix4(toCont(sm, container)));
+      });
     });
   };
   list.forEach(handle);
