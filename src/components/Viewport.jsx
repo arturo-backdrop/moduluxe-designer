@@ -1523,8 +1523,14 @@ export default function Viewport({ config, floorSize, sceneItems, onSceneItemsCh
       onCommitRef.current?.(next);
     };
 
+    // right-button drag pans the camera: the contextmenu that follows the release must not open a menu
+    let rightDown = null;
+    const onRightDown = e => { if (e.button === 2) rightDown = { x: e.clientX, y: e.clientY }; };
     const onContextMenu = e => {
       e.preventDefault();
+      const dragged = rightDown && Math.hypot(e.clientX - rightDown.x, e.clientY - rightDown.y) > 5;
+      rightDown = null;
+      if (dragged) return;
       if (captureModeRef.current) return;
       // In draw mode, still allow right-click on existing walls/columns/doors
 
@@ -1651,6 +1657,7 @@ export default function Viewport({ config, floorSize, sceneItems, onSceneItemsCh
     window.addEventListener('pointermove', onPointerMove);
     window.addEventListener('pointerup',   onPointerUp);
     window.addEventListener('keydown',     onKeyDown);
+    canvas.addEventListener('pointerdown', onRightDown, true);
     canvas.addEventListener('contextmenu', onContextMenu);
     canvas.addEventListener('dragenter',   onDragEnter);
     canvas.addEventListener('dragover',    onDragOver);
@@ -2848,6 +2855,7 @@ export default function Viewport({ config, floorSize, sceneItems, onSceneItemsCh
       WAKE_EVENTS.forEach(ev => window.removeEventListener(ev, wakeEv));
       contactShadows.dispose();
       canvas.removeEventListener('pointerdown', onPointerDown);
+      canvas.removeEventListener('pointerdown', onRightDown, true);
       canvas.removeEventListener('contextmenu', onContextMenu);
       window.removeEventListener('pointermove', onPointerMove);
       window.removeEventListener('pointerup',   onPointerUp);
