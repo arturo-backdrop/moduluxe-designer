@@ -244,6 +244,7 @@ export async function ingestPdfPage(imgId, page) {
 }
 
 // ═════════════ the shader (patched into the existing paint_color material) ═════════════
+const matCenter = new WeakMap();                    // material -> fabric center in container space (tells the outer half of a thick fabric)
 const matU = new WeakMap();                         // material -> its uniforms (never in userData: clone() would JSON-copy them)
 const blankTex = (() => { const t = new THREE.DataTexture(new Uint8Array([255, 255, 255, 255]), 1, 1, THREE.RGBAFormat); t.needsUpdate = true; return t; })();
 
@@ -251,12 +252,12 @@ function patchMaterial(mat, meshToCont) {
   const u = {
     uGfx: { value: blankTex }, uHas: { value: 0 }, uOpacity: { value: 1 }, uReveal: { value: 1 }, uStripW: { value: 1 },
     uCenter: { value: new THREE.Vector2() }, uSize: { value: new THREE.Vector2(1, 1) },
-    uS0: { value: 0 }, uHalfW: { value: 0.5 },
+    uS0: { value: 0 }, uHalfW: { value: 0.5 }, uMid: { value: -1e9 },
     uN: { value: new THREE.Vector3(0, 0, 1) }, uAxis: { value: new THREE.Vector3(1, 0, 0) }, uCenterP: { value: new THREE.Vector3() },
     uMeshToCont: { value: meshToCont },
   };
   matU.set(mat, u);
-  mat.customProgramCacheKey = () => 'moduluxe-panel-gfx2';
+  mat.customProgramCacheKey = () => 'moduluxe-panel-gfx3';
   mat.onBeforeCompile = (sh) => {
     Object.assign(sh.uniforms, u);
     sh.vertexShader = sh.vertexShader
@@ -267,13 +268,18 @@ function patchMaterial(mat, meshToCont) {
 varying vec3 vGfxPos;
 varying vec3 vGfxN;
 uniform sampler2D uGfx;
-uniform float uHas, uOpacity, uReveal, uStripW, uS0, uHalfW;
+uniform float uHas, uOpacity, uReveal, uStripW, uS0, uHalfW, uMid;
 uniform vec2 uCenter, uSize;
 uniform vec3 uN, uAxis, uCenterP;`)
       .replace('#include <map_fragment>', `#include <map_fragment>
 {
-  float onFace = step(0.5, dot(normalize(vGfxN), uN));
-  float sx = uS0 + uHalfW + dot(vGfxPos - uCenterP, uAxis);
+  vec3 gn = normalize(vGfxN);
+  float onFace = step(0.5, dot(gn, uN));
+  float along = dot(vGfxPos - uCenterP, uAxis);
+  // the thickness of the fabric (its end faces) on the outer half of the panel: continue the graphic's edge over it
+  float isCap = step(0.7, abs(dot(gn, uAxis))) * step(0.0, dot(vGfxPos, uN) - uMid);
+  onFace = max(onFace, isCap);
+  float sx = uS0 + uHalfW + mix(along, clamp(along, -uHalfW + 0.0005, uHalfW - 0.0005), isCap);
   vec2 gUv = (vec2(sx, vGfxPos.y) - uCenter) / uSize + 0.5;
   vec2 ins = step(vec2(0.0), gUv) * step(gUv, vec2(1.0));
   float wv = sx / uStripW;
@@ -358,6 +364,7 @@ export function ensurePanel(container) {
   const center = ub.isEmpty() ? new THREE.Vector3() : ub.getCenter(new THREE.Vector3());
   const put = (face, m, mat, mc, wb) => {
     if (!matU.has(mat)) patchMaterial(mat, mc.clone());
+    matCenter.set(mat, wb.getCenter(new THREE.Vector3()));
     const F = faces[face];
     F.mats.push(mat); F.meshes.push(m); F.top = Math.max(F.top, wb.max.y);
     const side = face === 'left' || face === 'right';
@@ -385,6 +392,7 @@ export function ensurePanel(container) {
     for (const mat of F.mats) {
       const u = matU.get(mat); if (!u) continue;
       u.uN.value.set(d.n[0], d.n[1], d.n[2]); u.uAxis.value.set(d.r[0], d.r[1], d.r[2]);
+      const wc = matCenter.get(mat); if (wc) u.uMid.value = wc.x * d.n[0] + wc.y * d.n[1] + wc.z * d.n[2];
       if (side) { u.uCenterP.value.set(F.plane, 0, (F.lo + F.hi) / 2); u.uHalfW.value = Math.max((F.hi - F.lo) / 2, 0.001); }
       else { u.uCenterP.value.set((lm.x + rm.x) / 2, 0, 0); u.uHalfW.value = Math.abs(rm.x - lm.x) / 2; }
     }
