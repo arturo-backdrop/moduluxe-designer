@@ -1746,9 +1746,11 @@ export default function Viewport({ config, floorSize, sceneItems, onSceneItemsCh
       const size = box.getSize(new THREE.Vector3()), W = Math.max(Math.hypot(size.x, size.z), 0.6), H = Math.max(g0.top, 0.6);
       const tanV = Math.tan(THREE.MathUtils.degToRad(camera.fov) / 2), tanH = tanV * Math.max(camera.aspect, 0.5);
       const dist = Math.min(Math.max(Math.max(H / (2 * tanV), W / (2 * tanH)) * 1.7 + 0.8, 4), 30);
-      const dir = keys.length > 1 && graph.geo.get(keys[0]).r.dot(graph.geo.get(keys[keys.length - 1]).r) < 0.99
-        ? keys.reduce((a, k) => a.add(graph.geo.get(k).n), new THREE.Vector3()).normalize()   // around a corner: look from the inside
-        : g0.n.clone();
+      let dir = g0.n.clone();
+      if (keys.length > 1 && graph.geo.get(keys[0]).r.dot(graph.geo.get(keys[keys.length - 1]).r) < 0.99) {
+        const sum = keys.reduce((a, k) => a.add(graph.geo.get(k).n), new THREE.Vector3());   // around a corner: look from the inside
+        if (sum.length() > 0.3) dir = sum.normalize();       // a closed ring (all four sides) sums to ~0: keep the side being edited
+      }
       const endPos = target.clone().addScaledVector(dir, dist * 0.96); endPos.y = target.y + dist * 0.12;
       const sp = camera.position.clone(), st = controls.target.clone(), t0 = performance.now();
       gfxFocusAnim = t0;
