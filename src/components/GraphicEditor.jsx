@@ -83,14 +83,14 @@ export default function GraphicEditor({ engRef, items, edit, msg, onSelectKey, o
     if (cv.width !== Math.round(cw * dpr)) { cv.width = Math.round(cw * dpr); cv.height = Math.round(ch * dpr); }
     const c = cv.getContext('2d'); c.setTransform(dpr, 0, 0, dpr, 0, 0); c.clearRect(0, 0, cw, ch);
     c.fillStyle = '#f4f2ec'; c.fillRect(0, 0, cw, ch);
-    const pad = 16, top = 24, k = Math.min((cw - 2 * pad) / set.stripW, (ch - pad - top) / set.top);
-    const x0 = (cw - set.stripW * k) / 2, y0 = top + ((ch - pad - top) - set.top * k) / 2;
+    const pad = 16, top = 24, k = Math.min((cw - 2 * pad) / set.stripW, (ch - pad - top) / set.h);
+    const x0 = (cw - set.stripW * k) / 2, y0 = top + ((ch - pad - top) - set.h * k) / 2;
     const mx = (s) => x0 + s * k, my = (y) => y0 + (set.top - y) * k;
-    const g = set.g, w = g.bw * g.scale, h = g.bh * g.scale, cy = g.oy + set.top / 2;
+    const g = set.g, w = g.bw * g.scale, h = g.bh * g.scale, cy = g.oy + set.bot + set.h / 2;
     const ir = img ? { x: mx(g.cx - w / 2), y: my(cy + h / 2), w: w * k, h: h * k } : null;
     if (img) { c.globalAlpha = 0.28; c.drawImage(img.canvas, ir.x, ir.y, ir.w, ir.h); c.globalAlpha = 1; }
     set.keys.forEach((key, i) => {
-      const geo = graph.geo.get(key), x = mx(set.s0.get(key)), y = my(geo.top), tw = geo.w * k, th = Math.max(geo.top - (set.par.has(key) ? geo.bot : Math.min(geo.bot, 0.05)), 0.05) * k;
+      const geo = graph.geo.get(key), x = mx(set.s0.get(key)), y = my(geo.top), tw = geo.w * k, th = Math.max(geo.top - (geo.bot < 0.1 ? 0 : geo.bot), 0.05) * k;
       c.save(); c.beginPath(); c.rect(x, y, tw, th); c.clip();
       c.fillStyle = '#fbfaf7'; c.fillRect(x, y, tw, th);
       if (!geo.hasFabric) {
@@ -107,7 +107,7 @@ export default function GraphicEditor({ engRef, items, edit, msg, onSelectKey, o
       const nx = set.keys[i + 1];
       if (nx && !set.par.has(nx) && !set.par.has(key) && geo.r.dot(graph.geo.get(nx).r) < 0.99) {
         const cx = x + tw;
-        c.save(); c.setLineDash([4, 4]); c.strokeStyle = '#b48b31'; c.lineWidth = 1.5; c.beginPath(); c.moveTo(cx, y0 - 4); c.lineTo(cx, y0 + set.top * k + 4); c.stroke(); c.restore();
+        c.save(); c.setLineDash([4, 4]); c.strokeStyle = '#b48b31'; c.lineWidth = 1.5; c.beginPath(); c.moveTo(cx, y0 - 4); c.lineTo(cx, y0 + set.h * k + 4); c.stroke(); c.restore();
         c.fillStyle = '#7a5a14'; c.font = '600 10px Figtree,system-ui,sans-serif'; c.textBaseline = 'alphabetic'; c.fillText('corner', cx, y0 - 8);
       }
     });

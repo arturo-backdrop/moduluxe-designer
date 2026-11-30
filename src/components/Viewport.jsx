@@ -1751,9 +1751,10 @@ export default function Viewport({ config, floorSize, sceneItems, onSceneItemsCh
       const keys = set ? set.keys : [key], box = new THREE.Box3();
       keys.forEach(k => { const g = graph.geo.get(k); box.expandByPoint(g.L); box.expandByPoint(g.R); });
       const hTop = Math.max(...keys.map(k => graph.geo.get(k).top), g0.top);
-      const target = box.getCenter(new THREE.Vector3()); target.y = hTop * 0.5;
+      const hBot = 0;   // always frame from the floor: a header's neighbour (the panel under it, with its + badge) stays in view
+      const target = box.getCenter(new THREE.Vector3()); target.y = (hBot + hTop) / 2;
       // fit the whole graphic (width x height) in view with margin, using the real camera fov/aspect
-      const size = box.getSize(new THREE.Vector3()), W = Math.max(Math.hypot(size.x, size.z), 0.6), H = Math.max(hTop, 0.6);
+      const size = box.getSize(new THREE.Vector3()), W = Math.max(Math.hypot(size.x, size.z), 0.6), H = Math.max(hTop - hBot, 0.6);
       const tanV = Math.tan(THREE.MathUtils.degToRad(camera.fov) / 2), tanH = tanV * Math.max(camera.aspect, 0.5);
       const dist = Math.min(Math.max(Math.max(H / (2 * tanV), W / (2 * tanH)) * 1.7 + 0.8, 4), 30);
       let dir = g0.n.clone();

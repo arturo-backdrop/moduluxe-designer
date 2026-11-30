@@ -512,7 +512,8 @@ function layout(keys, geo) {
     if (prev) { const pv = geo.get(prev); if (pv.r.dot(f.r) > 0.99) s += Math.max(0, f.L.clone().sub(pv.R).dot(pv.r)); }
     s0.set(k, s); s += f.w; prev = k;
   });
-  return { chain, s0, par, stripW: Math.max(s, 0.01), top: Math.max(...chain.map((k) => geo.get(k).top), 0.1) };
+  const top = Math.max(...chain.map((k) => geo.get(k).top), 0.1), lo = Math.min(...chain.map((k) => geo.get(k).bot)), bot = lo < 0.1 ? 0 : Math.min(lo, top - 0.1);   // panels start at the floor; a lone header only covers its own height
+  return { chain, s0, par, stripW: Math.max(s, 0.01), top, bot, h: top - bot };
 }
 
 /** Everything the editor and the shader need, computed from the live scene. */
@@ -534,7 +535,7 @@ export function buildGraph(itemGroup, items) {
   for (const [id, keys] of bySet) {
     components(keys, geo).forEach((ck, i) => {
       const L = layout(ck, geo), g = itemByUid.get(splitKey(ck[0]).uid).gfx[splitKey(ck[0]).face];
-      const set = { id, part: i, keys: L.chain, s0: L.s0, par: L.par, stripW: L.stripW, top: L.top, g };
+      const set = { id, part: i, keys: L.chain, s0: L.s0, par: L.par, stripW: L.stripW, top: L.top, bot: L.bot, h: L.h, g };
       sets.push(set); L.chain.forEach((k) => setOfKey.set(k, set));
     });
   }
@@ -556,7 +557,7 @@ export function applyGraph(itemGroup, items, graph) {
         if (!set || !im || !g.geo.get(key).hasFabric) { u.uHas.value = 0; u.uGfx.value = blankTex; reveals.delete(mat); continue; }
         const prevTex = u.uGfx.value;
         u.uHas.value = 1; u.uGfx.value = im.tex; u.uS0.value = set.s0.get(key); u.uStripW.value = set.stripW;
-        u.uCenter.value.set(gx.cx, gx.oy + set.top / 2); u.uSize.value.set(gx.bw * gx.scale, gx.bh * gx.scale);
+        u.uCenter.value.set(gx.cx, gx.oy + set.bot + set.h / 2); u.uSize.value.set(gx.bw * gx.scale, gx.bh * gx.scale);
         if (prevTex !== im.tex) { u.uReveal.value = 0; reveals.set(mat, { t0: now }); }
       }
     }
@@ -615,7 +616,7 @@ export function opCleanup(items) {
 }
 /** Put an image on a whole set, fitted to its panels. */
 export function opAssignImage(graph, items, set, imgId) {
-  const im = getImage(imgId), base = fillBase(set.stripW, set.top, im.aspect, 'fill');
+  const im = getImage(imgId), base = fillBase(set.stripW, set.h, im.aspect, 'fill');
   let out = items;
   for (const k of set.keys) out = setFace(out, k, { img: imgId, fit: 'fill', scale: 1, oy: 0, cx: set.stripW / 2, ...base });
   return out;
@@ -623,7 +624,7 @@ export function opAssignImage(graph, items, set, imgId) {
 export function opUpdate(items, set, patch) { let out = items; for (const k of set.keys) out = setFace(out, k, patch); return out; }
 export function opRefit(items, set, fit) {
   const im = getImage(set.g.img); if (!im) return items;
-  return opUpdate(items, set, { fit, ...fillBase(set.stripW, set.top, im.aspect, fit) });
+  return opUpdate(items, set, { fit, ...fillBase(set.stripW, set.h, im.aspect, fit) });
 }
 export function opClearImage(items, set) { return opUpdate(items, set, { img: null }); }
 /** Can this face join the set and still be one simple path? */
@@ -654,7 +655,7 @@ export function opAdd(graph, items, set, key) {
   const keys = [...set.keys, key], L = layout(keys, graph.geo), anchor = set.keys[0], delta = L.s0.get(anchor) - set.s0.get(anchor), g = set.g;
   const im = g.img ? getImage(g.img) : null;
   // with an image: refit it to the longer strip (the strip's centre is the same whether the new panel went left or right)
-  const patch = im ? { fit: g.fit || 'fill', scale: 1, oy: 0, cx: L.stripW / 2, ...fillBase(L.stripW, L.top, im.aspect, g.fit || 'fill') } : { cx: g.cx + delta };
+  const patch = im ? { fit: g.fit || 'fill', scale: 1, oy: 0, cx: L.stripW / 2, ...fillBase(L.stripW, L.h, im.aspect, g.fit || 'fill') } : { cx: g.cx + delta };
   for (const k of keys) out = setFace(out, k, { ...g, set: set.id, ...patch });
   return out;
 }
