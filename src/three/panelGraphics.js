@@ -26,7 +26,7 @@ export const FACE_LABEL = { front: 'Front', back: 'Back', left: 'Left side', rig
 // outward normal and left-to-right direction (seen from outside) of each face, in container space
 const FACE_DEF = { front: { n: [0, 0, 1], r: [1, 0, 0] }, back: { n: [0, 0, -1], r: [-1, 0, 0] }, right: { n: [1, 0, 0], r: [0, 0, -1] }, left: { n: [-1, 0, 0], r: [0, 0, 1] } };
 const SIDED = /^storage_/;                    // models whose side walls and deep shell (closets) can carry graphics too
-const NOSNAP = /^header_full_panel$/;         // flat models without snap_LM/RM: the ends of the fabric stand in for them
+const NOSNAP = /^header_(full|half|rectangle|square)(_panel)?$/;   // flat models without snap_LM/RM: the ends of the fabric stand in for them
 const emptyFaces = () => Object.fromEntries(FACES.map((f) => [f, { mats: [], meshes: [], top: 0, bot: Infinity, lo: Infinity, hi: -Infinity, plane: 0, zc: 0 }]));
 const MAX_SLAB = 0.25;                        // metres: thickest fabric piece we treat as a panel face (flat slabs ~0.003, door leaves ~0.17)
 const V_TOL = 0.05, STACK_TOL = 0.15;         // metres: a face sits "on top of" another when its bottom meets the other's top and both ends line up
