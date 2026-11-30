@@ -2577,6 +2577,7 @@ export default function Viewport({ config, floorSize, sceneItems, onSceneItemsCh
       selectedUidRef: { current: null },
       clearSelection: () => {
         setGroupOutline(selectedUids, false);
+        if (hoveredUid) { setGroupOutline(getGroupUids(hoveredUid), false); hoveredUid = null; dot.visible = false; }   // the hover outline would stay stuck: pointer moves are ignored in graphic mode
         selectedUid = null; selectedUids = [];
         if (engRef.current) engRef.current.selectedUidRef.current = null;
       },
