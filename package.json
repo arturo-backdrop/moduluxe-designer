@@ -6,7 +6,8 @@
   "scripts": {
     "dev": "vite",
     "build": "vite build",
-    "preview": "vite preview"
+    "preview": "vite preview",
+    "test:gfx": "node tests/gfx/layout.test.mjs && node tests/gfx/snapshot.cjs"
   },
   "dependencies": {
     "jspdf": "^4.2.1",
