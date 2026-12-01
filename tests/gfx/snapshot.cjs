@@ -34,9 +34,10 @@ async function snapshotOf(page) {
     const { eng, gfx } = window.__moduluxe, g = eng().gfx.graph();
     const f3 = (v) => v.toArray().map((x) => +x.toFixed(3)).join(',');
     const norm = (k) => k.replace(/_\d{10,}/g, '');
-    const keys = [...g.geo.keys()].sort();
+    const byName = (a, b) => (norm(a) < norm(b) ? -1 : norm(a) > norm(b) ? 1 : 0);     // uids carry a timestamp that can tick mid-load: order by the normalized name
+    const keys = [...g.geo.keys()].sort(byName);
     const faces = keys.map((k) => { const v = g.geo.get(k), it = g.itemByUid.get(k.split('|')[0]); return { k: norm(k), m: it && it.modelId, L: f3(v.L), R: f3(v.R), n: f3(v.n), w: +v.w.toFixed(3), top: +v.top.toFixed(3), bot: +v.bot.toFixed(3), fabric: v.hasFabric, above: gfx.hasFaceAbove(g, k) }; });
-    const joins = keys.map((a) => norm(a) + ' -> ' + keys.filter((b) => b !== a && gfx.canAdd(g, { keys: [a] }, b)).map(norm).join(' '));
+    const joins = keys.map((a) => norm(a) + ' -> ' + keys.filter((b) => b !== a && gfx.canAdd(g, { keys: [a] }, b)).map(norm).sort().join(' '));
     return { faces, joins };
   });
 }
