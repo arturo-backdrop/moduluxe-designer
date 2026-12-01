@@ -6,6 +6,7 @@ import { createFloorSlab } from '../three/floorSlab.js';
 import { createContactShadows } from '../three/contactShadows.js';
 import { EXRLoader } from 'three/examples/jsm/loaders/EXRLoader.js';
 import { loadModel } from '../three/glbParser.js';
+import { snapWorld } from '../three/snap.js';
 import {
   buildWallMesh, buildColumnMesh, buildDoorMesh,
   buildWallGhost, buildColumnGhost, buildDoorGhost, buildEndpointHandle,
@@ -1128,7 +1129,7 @@ export default function Viewport({ config, floorSize, sceneItems, onSceneItemsCh
         const obj = itemGroup.children.find(x => x.userData.uid === uid);
         if (!obj || !obj.userData.snapPoints?.length) return;
         obj.userData.snapPoints.forEach(sp => {
-          dragSnapPts.push({ x: obj.position.x + sp.x, z: obj.position.z + sp.z });
+          dragSnapPts.push(snapWorld(obj, sp));
         });
       });
 
@@ -1141,8 +1142,7 @@ export default function Viewport({ config, floorSize, sceneItems, onSceneItemsCh
           if (draggingUids.has(staticObj.userData.uid)) return;
           if (!staticObj.userData.snapPoints?.length) return;
           staticObj.userData.snapPoints.forEach(sp => {
-            const wx = staticObj.position.x + sp.x;
-            const wz = staticObj.position.z + sp.z;
+            const { x: wx, z: wz } = snapWorld(staticObj, sp);
             dragSnapPts.forEach(dp => {
               const dist = Math.sqrt((dp.x - wx) ** 2 + (dp.z - wz) ** 2);
               if (dist < bestSnapDist) {
@@ -1160,8 +1160,7 @@ export default function Viewport({ config, floorSize, sceneItems, onSceneItemsCh
             if (draggingUids.has(staticObj.userData.uid)) return;
             if (!staticObj.userData.snapPoints?.length) return;
             staticObj.userData.snapPoints.forEach(sp => {
-              const wx = staticObj.position.x + sp.x;
-              const wz = staticObj.position.z + sp.z;
+              const { x: wx, z: wz } = snapWorld(staticObj, sp);
               dragSnapPts.forEach(dp => {
                 const distToStatic = Math.sqrt((dp.x - wx) ** 2 + (dp.z - wz) ** 2);
                 if (distToStatic > AXIS_SEARCH_R) return;
@@ -1271,7 +1270,7 @@ export default function Viewport({ config, floorSize, sceneItems, onSceneItemsCh
           const obj = itemGroup.children.find(x => x.userData.uid === uid);
           if (!obj) return;
           (obj.userData.snapPoints || []).forEach(sp => {
-            dragSnapPtsOnDrop.push({ obj, x: obj.position.x + sp.x, z: obj.position.z + sp.z });
+            dragSnapPtsOnDrop.push({ obj, ...snapWorld(obj, sp) });
           });
         });
 
@@ -1283,8 +1282,7 @@ export default function Viewport({ config, floorSize, sceneItems, onSceneItemsCh
             if (draggingUidsSet.has(staticObj.userData.uid)) return;
             if (!staticObj.userData.snapPoints?.length) return;
             staticObj.userData.snapPoints.forEach(sp => {
-              const wx = staticObj.position.x + sp.x;
-              const wz = staticObj.position.z + sp.z;
+              const { x: wx, z: wz } = snapWorld(staticObj, sp);
               dragSnapPtsOnDrop.forEach(dp => {
                 const dist = Math.sqrt((dp.x - wx) ** 2 + (dp.z - wz) ** 2);
                 if (dist < bestDist) {
@@ -1332,8 +1330,7 @@ export default function Viewport({ config, floorSize, sceneItems, onSceneItemsCh
               if (draggingUidsSet.has(staticObj.userData.uid)) return;
               if (!staticObj.userData.snapPoints?.length) return;
               staticObj.userData.snapPoints.forEach(sp => {
-                const wx = staticObj.position.x + sp.x;
-                const wz = staticObj.position.z + sp.z;
+                const { x: wx, z: wz } = snapWorld(staticObj, sp);
                 dragSnapPtsOnDrop.forEach(dp => {
                   const dist = Math.sqrt((dp.x - wx) ** 2 + (dp.z - wz) ** 2);
                   if (dist < closestDist) { closestDist = dist; closest = staticObj.userData.uid; }

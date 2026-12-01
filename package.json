@@ -7,7 +7,8 @@
     "dev": "vite",
     "build": "vite build",
     "preview": "vite preview",
-    "test:gfx": "node tests/gfx/layout.test.mjs && node tests/gfx/snapshot.cjs"
+    "test:gfx": "node tests/gfx/layout.test.mjs && node tests/gfx/snapshot.cjs",
+    "test:snap": "node tests/snap/snap.test.mjs"
   },
   "dependencies": {
     "jspdf": "^4.2.1",
