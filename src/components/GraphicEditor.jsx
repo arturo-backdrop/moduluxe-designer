@@ -53,7 +53,14 @@ export default function GraphicEditor({ engRef, items, edit, msg, onSelectKey, o
   const blocked = set ? set.keys.filter((k) => !graph.geo.get(k).hasFabric) : [];
   const blockedOff = blocked.filter((k) => graph.geo.get(k).canTurnOn);      // back panel exists but is off
   const blockedNone = blocked.filter((k) => !graph.geo.get(k).canTurnOn);    // model has no fabric on this side (e.g. door leaf)
-  const turnOnBack = () => { blockedOff.forEach((k) => engRef.current.toggleMeshVisibility(splitKey(k).uid, 'toggle_back_panel', true)); };
+  // the back-panel toggle is named differently per model ('toggle_back_panel', 'toggle_back_panel.007'…): use the model's own names
+  const turnOnBack = () => {
+    const eng = engRef.current;
+    blockedOff.forEach((k) => {
+      const uid = splitKey(k).uid, c = eng.itemGroup.children.find((x) => x.userData.uid === uid);
+      (c?.userData.toggleMeshes || []).filter((t) => /back_panel/i.test(t.name)).forEach((t) => eng.toggleMeshVisibility(uid, t.name, true));
+    });
+  };
   const nums = (arr) => arr.map((k) => set.keys.indexOf(k) + 1).join(', ');
 
   // ── actions ──
