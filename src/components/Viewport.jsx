@@ -1,7 +1,7 @@
 import React, { useEffect, useRef } from 'react';
 import * as THREE from 'three';
 import { OrbitControls } from 'three/examples/jsm/controls/OrbitControls.js';
-import { ensurePanel, hasFaceAbove, isGraphicPanel, buildGraph, applyGraph, tickGraphics, graphSignature, faceKey, splitKey, canAdd, opUpdate, onImagesChanged, ensureImages, usedImageIds, setMaxTexture, gfxMemoryMB, baseFace } from '../three/panelGraphics.js';
+import { ensurePanel, hasFaceAbove, isGraphicPanel, buildGraph, applyGraph, tickGraphics, graphSignature, faceKey, splitKey, canAdd, opUpdate, onImagesChanged, ensureImages, usedImageIds, setMaxTexture, gfxMemoryMB, baseFace } from '../three/graphics/index.js';
 import { createFloorSlab } from '../three/floorSlab.js';
 import { createContactShadows } from '../three/contactShadows.js';
 import { EXRLoader } from 'three/examples/jsm/loaders/EXRLoader.js';

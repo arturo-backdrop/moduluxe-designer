@@ -1,0 +1,88 @@
+// Edits: pure functions, items in → items out (so undo, autosave and presets work for free).
+// A set's `key`s are `uid|face`; `graph` and `set` come from buildGraph.
+import { splitKey, newId } from './common.js';
+import { getImage } from './store.js';
+import { buildChain, components, layout } from './layout.js';
+
+// ── helpers ──────────────────────────────────────────────
+const mapItems = (items, fn) => items.map((i) => fn(i) || i);
+const gfxOf = (graph, key) => { const { uid, face } = splitKey(key); return graph.itemByUid.get(uid)?.gfx?.[face]; };
+const freshGfx = () => ({ set: newId('g'), img: null, cx: 0, oy: 0, scale: 1, bw: 1, bh: 1, fit: 'fill' });
+
+/** Change (or, with null, remove) the graphic of one face. */
+function setFace(items, key, patch) {
+  const { uid, face } = splitKey(key);
+  return mapItems(items, (i) => (i.uid !== uid ? null : { ...i, gfx: { ...(i.gfx || {}), [face]: patch === null ? undefined : { ...(i.gfx?.[face] || {}), ...patch } } }));
+}
+/** Size of the image that covers a strip: 'fill' covers it all (cropping), anything else shows it all (letterboxed). */
+function fillBase(stripW, height, aspect, fit) {
+  const wide = stripW / height > aspect;
+  if (fit === 'fill') return wide ? { bw: stripW, bh: stripW / aspect } : { bw: height * aspect, bh: height };
+  return wide ? { bw: height * aspect, bh: height } : { bw: stripW, bh: stripW / aspect };
+}
+/** Apply the same change to every face of a set. */
+export function opUpdate(items, set, patch) {
+  let out = items;
+  for (const k of set.keys) out = setFace(out, k, patch);
+  return out;
+}
+
+// ── sets ─────────────────────────────────────────────────
+/** Make sure a face belongs to a set (empty until an image is placed). */
+export function opEnsureSet(graph, items, key) {
+  return gfxOf(graph, key)?.set ? items : setFace(items, key, freshGfx());
+}
+/** Drop sets that never got an image (called when leaving the editor). */
+export function opCleanup(items) {
+  return mapItems(items, (i) => {
+    if (!i.gfx) return null;
+    const g = { ...i.gfx };
+    for (const f of Object.keys(g)) if (g[f] && !g[f].img) delete g[f];
+    return { ...i, gfx: Object.keys(g).length ? g : undefined };
+  });
+}
+/** Can this face join the set and still be one simple path? */
+export function canAdd(graph, set, key) {
+  if (!graph.geo.has(key) || set.keys.includes(key)) return false;
+  return !!buildChain([...set.keys, key], graph.geo);
+}
+/** Take a face out of its set; what is left keeps the graphic where it was, in one or several sets. */
+function removeFace(graph, items, key) {
+  const old = graph.setOfKey.get(key); if (!old) return items;
+  const rest = old.keys.filter((k) => k !== key);
+  let out = setFace(items, key, null);
+  components(rest, graph.geo).forEach((group, i) => {
+    const L = layout(group, graph.geo), anchor = group[0], delta = L.s0.get(anchor) - old.s0.get(anchor), id = i === 0 ? old.id : newId('g');
+    for (const k of group) out = setFace(out, k, { set: id, cx: old.g.cx + delta });
+  });
+  return out;
+}
+/** Give a face its own, empty set (its neighbours keep theirs). */
+export function opDetach(graph, items, key) {
+  return setFace(removeFace(graph, items, key), key, freshGfx());
+}
+/** Add a face to a set (taking it out of any set it had). The graphic grows to cover the new strip, on whichever side the face joins. */
+export function opAdd(graph, items, set, key) {
+  let out = removeFace(graph, items, key);
+  const keys = [...set.keys, key], L = layout(keys, graph.geo), g = set.g;
+  const anchor = set.keys[0], delta = L.s0.get(anchor) - set.s0.get(anchor);
+  const im = g.img ? getImage(g.img) : null;
+  // with an image: refit it to the longer strip (the strip's centre is the same whether the new panel went left or right)
+  const patch = im
+    ? { fit: g.fit || 'fill', scale: 1, oy: 0, cx: L.stripW / 2, ...fillBase(L.stripW, L.h, im.aspect, g.fit || 'fill') }
+    : { cx: g.cx + delta };
+  for (const k of keys) out = setFace(out, k, { ...g, set: set.id, ...patch });
+  return out;
+}
+
+// ── the image of a set ───────────────────────────────────
+/** Put an image on a whole set, fitted to its panels. */
+export function opAssignImage(graph, items, set, imgId) {
+  const im = getImage(imgId), base = fillBase(set.stripW, set.h, im.aspect, 'fill');
+  return opUpdate(items, set, { img: imgId, fit: 'fill', scale: 1, oy: 0, cx: set.stripW / 2, ...base });
+}
+export function opRefit(items, set, fit) {
+  const im = getImage(set.g.img); if (!im) return items;
+  return opUpdate(items, set, { fit, ...fillBase(set.stripW, set.h, im.aspect, fit) });
+}
+export const opClearImage = (items, set) => opUpdate(items, set, { img: null });

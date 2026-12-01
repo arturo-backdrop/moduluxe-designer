@@ -1,0 +1,38 @@
+// Shared vocabulary of the panel-graphics modules: faces, which models can carry graphics, tolerances, ids.
+
+export class GfxError extends Error {}
+
+export const PAINT_MAT = 'paint_color';                            // name of the fabric material in the GLBs
+export const MAX_FILE = 40 * 1024 * 1024;                          // largest file a customer can upload
+
+// ── faces ────────────────────────────────────────────────
+// The four directions. A wall made of several flat panels gets one face per panel ('left', 'left2', 'left3'…),
+// so a face id is a direction plus an optional number; `baseFace` gives the direction back.
+export const FACES = ['front', 'back', 'left', 'right'];
+export const FACE_LABEL = { front: 'Front', back: 'Back', left: 'Left side', right: 'Right side' };
+export const baseFace = (face) => face.replace(/\d+$/, '');
+export const isSide = (face) => { const b = baseFace(face); return b === 'left' || b === 'right'; };
+/** Outward normal `n` and left-to-right direction `r` (seen from outside) of each direction, in container space. */
+export const FACE_DEF = {
+  front: { n: [0, 0, 1], r: [1, 0, 0] },
+  back: { n: [0, 0, -1], r: [-1, 0, 0] },
+  right: { n: [1, 0, 0], r: [0, 0, -1] },
+  left: { n: [-1, 0, 0], r: [0, 0, 1] },
+};
+
+/** A face of one scene item, e.g. `storage_1|left2`. */
+export const faceKey = (uid, face) => `${uid}|${face}`;
+export const splitKey = (key) => { const i = key.lastIndexOf('|'); return { uid: key.slice(0, i), face: key.slice(i + 1) }; };
+
+export const newId = (prefix) => `${prefix}_${Date.now().toString(36)}${Math.random().toString(36).slice(2, 6)}`;
+
+// ── which models can carry graphics ──────────────────────
+export const SIDED = /^(storage_|header_(full|half|double)_panels)/;   // side walls and a deep shell (closets, 4-face headers) can carry graphics too
+export const NOSNAP = /^header_/;                                      // flat models without snap_LM/RM: the ends of the fabric stand in for them
+
+// ── tolerances (metres) ──────────────────────────────────
+export const MIN_FACE = 0.1;       // a piece of side wall narrower than this is an edge (a door leaf's), not a panel
+export const MAX_SLAB = 0.25;      // thickest fabric piece taken as a panel face (flat slabs ~0.003, door leaves ~0.17)
+export const JOIN_TOL = 0.2;       // face ends closer than this are "touching"
+export const V_TOL = 0.05;         // a face sits on top of another when its bottom meets the other's top within this…
+export const STACK_TOL = 0.15;     // …and both ends line up within this

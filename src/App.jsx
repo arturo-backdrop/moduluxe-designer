@@ -1,6 +1,7 @@
 import React, { useState, useCallback, useEffect, useRef } from 'react';
 import GraphicEditor from './components/GraphicEditor.jsx';
-import { opEnsureSet, opCleanup, opDetach, opAdd, faceKey, clearSavedImages } from './three/panelGraphics.js';
+import { opEnsureSet, opCleanup, opDetach, opAdd, faceKey, clearSavedImages } from './three/graphics/index.js';
+import * as gfxApi from './three/graphics/index.js';
 import { CONFIG } from './config.js';
 import { useAutoSave, loadSavedProject, clearSavedProject, getActiveId, setActiveId, startNewSession, getRecents, allSavedImageIds } from './hooks/useAutoSave.js';
 import ResumeDialog from './components/ResumeDialog.jsx';
@@ -73,6 +74,8 @@ function AppMain() {
   }, [tourActive]);
   const radialMenuWrapperRef = useRef(null);
   const viewportEngRef       = useRef(null);
+  // handle for the headless regression tests (tests/), only when the page is opened with ?test
+  useEffect(() => { if (new URLSearchParams(location.search).has('test')) window.__moduluxe = { eng: () => viewportEngRef.current, gfx: gfxApi }; }, []);
   const [captureMode,    setCaptureMode]    = useState(false);
   const [overlapPrompt,  setOverlapPrompt]  = useState(null); // preset waiting for "place it on top?" answer
   const [hoverTooltip,  setHoverTooltip]   = useState(null); // {x,y} | null

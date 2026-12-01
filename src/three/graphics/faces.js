@@ -1,0 +1,227 @@
+// Finding the faces of a model: which fabric pieces are its front, back and sides, and where each one sits.
+//
+// `ensurePanel` runs on a loaded model and leaves `container.userData.gfxFaces`:
+//   { front: Face, back: Face, left: Face, left2: Face, … }
+//   Face = { mats, meshes, top, bot, lo, hi, plane, zc }
+//   mats/meshes: the fabric pieces of the face; top/bot: heights; lo/hi: where it starts and ends along its own width
+//   (x for front/back, z for sides); plane: x of a side wall; zc: z of a front/back face.
+// `faceGeo` then turns a face into world coordinates for the editor.
+import * as THREE from 'three';
+import { FACES, FACE_DEF, PAINT_MAT, SIDED, NOSNAP, MAX_SLAB, MIN_FACE, baseFace, isSide } from './common.js';
+import { matU, matCenter, patchMaterial } from './shader.js';
+
+const emptyFace = () => ({ mats: [], meshes: [], top: 0, bot: Infinity, lo: Infinity, hi: -Infinity, plane: 0, zc: 0 });
+const SIDE_REACH = 0.03;       // a side wall cannot reach past the module's front/back planes by more than this
+
+/** Matrix that takes a mesh's space to the container's. */
+export const toCont = (mesh, container) => {
+  const m = new THREE.Matrix4();
+  for (let p = mesh; p && p !== container; p = p.parent) m.premultiply(p.matrix);
+  return m;
+};
+
+// ── closets: carve the outer faces out of one deep mesh ──
+/** Closets: carve the OUTER faces (back, sides, door) out of a deep fabric mesh into one small mesh per direction. */
+function splitShell(m, container, mc, center) {
+  const g = m.geometry, pos = g.attributes.position, idx = g.index, nTri = (idx ? idx.count : pos.count) / 3;
+  if (nTri < 1 || nTri > 5000) return [];
+  const vi = (t, k) => (idx ? idx.getX(t * 3 + k) : t * 3 + k);
+  const A = new THREE.Vector3(), B = new THREE.Vector3(), C = new THREE.Vector3(), n = new THREE.Vector3(), cen = new THREE.Vector3();
+
+  // which direction does each triangle face (outwards only)?
+  const tris = []; let maxArea = 0;
+  for (let t = 0; t < nTri; t++) {
+    A.fromBufferAttribute(pos, vi(t, 0)).applyMatrix4(mc); B.fromBufferAttribute(pos, vi(t, 1)).applyMatrix4(mc); C.fromBufferAttribute(pos, vi(t, 2)).applyMatrix4(mc);
+    n.copy(B).sub(A).cross(C.clone().sub(A));
+    const area = n.length() / 2; if (area < 1e-9) continue;
+    n.normalize();
+    cen.copy(A).add(B).add(C).multiplyScalar(1 / 3);
+    maxArea = Math.max(maxArea, area);
+    let face = null;
+    for (const f of FACES) { const d = FACE_DEF[f].n; if (n.x * d[0] + n.y * d[1] + n.z * d[2] > 0.7) face = f; }
+    if (face) {
+      const d = FACE_DEF[face].n, off = (cen.x - center.x) * d[0] + (cen.z - center.z) * d[2];
+      if (off <= 0) face = null;                 // faces inwards (the lining of the shell)
+    }
+    tris.push({ t, area, face });
+  }
+  const take = new Map();                        // direction -> triangles (tiny ones are trim, not fabric)
+  for (const tr of tris) {
+    if (!tr.face || tr.area < maxArea * 0.002) continue;
+    if (!take.has(tr.face)) take.set(tr.face, []);
+    take.get(tr.face).push(tr.t);
+  }
+  if (!take.size) return [];
+
+  const gather = (list) => {
+    const out = new THREE.BufferGeometry();
+    for (const [name, at] of Object.entries(g.attributes)) {
+      const arr = new at.array.constructor(list.length * 3 * at.itemSize);
+      list.forEach((t, i) => {
+        for (let k = 0; k < 3; k++) {
+          const v = vi(t, k);
+          for (let c = 0; c < at.itemSize; c++) arr[(i * 3 + k) * at.itemSize + c] = at.array[v * at.itemSize + c];
+        }
+      });
+      out.setAttribute(name, new THREE.BufferAttribute(arr, at.itemSize, at.normalized));
+    }
+    return out;
+  };
+  const used = new Set(); take.forEach((list) => list.forEach((t) => used.add(t)));
+  const rest = []; for (let t = 0; t < nTri; t++) if (!used.has(t)) rest.push(t);
+
+  const parts = [];
+  take.forEach((list, face) => {
+    const sm = new THREE.Mesh(gather(list), m.material.clone());
+    sm.name = `${m.name || 'paint'}|${face}`; sm.castShadow = m.castShadow; sm.receiveShadow = m.receiveShadow;
+    sm.position.copy(m.position); sm.quaternion.copy(m.quaternion); sm.scale.copy(m.scale);
+    sm.userData = { ...m.userData, gfxFace: face };
+    m.parent.add(sm); parts.push(sm);
+  });
+  m.userData.gfxRest = true;                     // what is left of the original mesh is not a face
+  if (rest.length) m.geometry = gather(rest); else m.visible = false;
+  return parts;
+}
+
+// ── collecting the faces of a model ──────────────────────
+const paintMaterialsOf = (m) => (Array.isArray(m.material) ? m.material : [m.material]).filter((mat) => mat && mat.name === PAINT_MAT);
+const isSliver = (face, box) => isSide(face) && box.max.z - box.min.z < MIN_FACE;   // the edge of a door leaf, not a panel
+
+/**
+ * Sort every fabric piece of the model into its face.
+ * @returns the faces, front and back always present
+ */
+function collectFaces(container, meshes, { sided, zFront, zBack }) {
+  const faces = Object.fromEntries(FACES.map((f) => [f, emptyFace()]));
+
+  // the middle of the fabric, to tell the outside of a shell from its lining
+  const union = new THREE.Box3();
+  if (sided) meshes.forEach((m) => { m.geometry.computeBoundingBox(); union.union(m.geometry.boundingBox.clone().applyMatrix4(toCont(m, container))); });
+  const center = union.isEmpty() ? new THREE.Vector3() : union.getCenter(new THREE.Vector3());
+
+  const put = (face, m, mat, mc, box) => {
+    if (!matU.has(mat)) patchMaterial(mat, mc.clone());
+    matCenter.set(mat, box.getCenter(new THREE.Vector3()));
+    const F = faces[face] || (faces[face] = emptyFace());
+    F.mats.push(mat); F.meshes.push(m);
+    F.top = Math.max(F.top, box.max.y); F.bot = Math.min(F.bot, box.min.y); F.zc = (box.min.z + box.max.z) / 2;
+    if (isSide(face)) {
+      // the edge of an ajar door leaf swings out past the front/back planes and would break the join with the neighbour
+      F.lo = Math.min(F.lo, Math.max(box.min.z, zBack - SIDE_REACH)); F.hi = Math.max(F.hi, Math.min(box.max.z, zFront + SIDE_REACH));
+      F.plane = (box.min.x + box.max.x) / 2;
+    } else { F.lo = Math.min(F.lo, box.min.x); F.hi = Math.max(F.hi, box.max.x); }
+  };
+  // each flat panel of a wall gets its own face ('left', 'left2'…); a piece that overlaps one already there belongs to it
+  const slotFor = (direction, box) => {
+    for (let n = 1; ; n++) {
+      const id = n === 1 ? direction : direction + n, F = faces[id];
+      if (!F || !F.mats.length) return id;
+      if (Math.min(box.max.z, F.hi) - Math.max(box.min.z, F.lo) > 0.01) return id;
+    }
+  };
+
+  for (const m of meshes) {
+    m.geometry.computeBoundingBox();
+    const mc = toCont(m, container), box = m.geometry.boundingBox.clone().applyMatrix4(mc);
+    for (const mat of paintMaterialsOf(m)) {
+      const carved = m.userData.gfxFace;
+      if (carved) { if (!isSliver(carved, box)) put(carved, m, mat, mc, box); continue; }                         // carved out of a shell earlier
+      if (box.max.z - box.min.z <= MAX_SLAB) { put((box.min.z + box.max.z) / 2 >= 0 ? 'front' : 'back', m, mat, mc, box); continue; }   // flat panel
+      if (!sided) continue;                                                                                      // a deep box (counter): not a panel face
+      if (box.max.x - box.min.x <= MAX_SLAB) {                                                                   // a flat side wall
+        if (box.max.z - box.min.z >= MIN_FACE) put(slotFor((box.min.x + box.max.x) / 2 >= center.x ? 'right' : 'left', box), m, mat, mc, box);
+        continue;
+      }
+      if (Array.isArray(m.material)) continue;
+      for (const sm of splitShell(m, container, mc, center)) {                                                   // a deep shell: carve its outer faces
+        sm.geometry.computeBoundingBox();
+        const smc = toCont(sm, container), sb = sm.geometry.boundingBox.clone().applyMatrix4(smc);
+        if (!isSliver(sm.userData.gfxFace, sb)) put(sm.userData.gfxFace, sm, sm.material, smc, sb);
+      }
+    }
+  }
+  return faces;
+}
+
+/** Tell each face's shader which way it faces and where its strip starts. */
+function aimShaders(faces, { noSnap, lm, rm }) {
+  for (const [face, F] of Object.entries(faces)) {
+    const d = FACE_DEF[baseFace(face)];
+    for (const mat of F.mats) {
+      const u = matU.get(mat); if (!u) continue;
+      u.uN.value.set(d.n[0], d.n[1], d.n[2]); u.uAxis.value.set(d.r[0], d.r[1], d.r[2]);
+      const wc = matCenter.get(mat); if (wc) u.uMid.value = wc.x * d.n[0] + wc.y * d.n[1] + wc.z * d.n[2];
+      if (isSide(face)) { u.uCenterP.value.set(F.plane, 0, (F.lo + F.hi) / 2); u.uHalfW.value = Math.max((F.hi - F.lo) / 2, 0.001); }
+      else if (noSnap) { u.uCenterP.value.set((F.lo + F.hi) / 2, 0, 0); u.uHalfW.value = Math.max((F.hi - F.lo) / 2, 0.001); }
+      else { u.uCenterP.value.set((lm.x + rm.x) / 2, 0, 0); u.uHalfW.value = Math.abs(rm.x - lm.x) / 2; }
+    }
+  }
+}
+
+/**
+ * Make sure the paint_color fabric of a panel is patched and its faces are known.
+ * Safe to call again after a recolor (cloned materials lose the patch).
+ * @returns the faces, or null when the model cannot carry a graphic
+ */
+export function ensurePanel(container) {
+  const modelId = container.userData.modelId || '';
+  const snaps = container.userData.snapPoints || [];
+  const lm = snaps.find((p) => p.name.startsWith('snap_LM')), rm = snaps.find((p) => p.name.startsWith('snap_RM'));
+  const noSnap = !lm || !rm;
+  if (noSnap && !NOSNAP.test(modelId)) return null;
+  container.updateMatrixWorld(true);
+
+  const sided = SIDED.test(modelId);
+  const meshes = [];
+  container.traverse((m) => {
+    if (!m.isMesh || m.userData.isMeta || !m.geometry || m.userData.gfxRest) return;
+    if (paintMaterialsOf(m).length) meshes.push(m);
+  });
+  const zs = snaps.filter((q) => /^snap_[LR]M/.test(q.name)).map((q) => q.z);
+  const faces = collectFaces(container, meshes, { sided, zFront: zs.length ? Math.max(...zs) : Infinity, zBack: zs.length ? Math.min(...zs) : -Infinity });
+  aimShaders(faces, { noSnap, lm, rm });
+
+  container.userData.gfxFaces = faces;
+  container.userData.gfxEligible = sided ? Object.values(faces).some((F) => F.mats.length > 0) : faces.front.mats.length > 0;
+  return container.userData.gfxEligible ? faces : null;
+}
+export const isGraphicPanel = (container) => !!container?.userData.gfxEligible;
+
+// ── a face in the world ──────────────────────────────────
+/** Snap pair on the plane of a face. Closets have snaps on both the back and the front plane: the front face must use the front ones. */
+function snapPair(container, direction) {
+  const snaps = container.userData.snapPoints || [];
+  const L = snaps.filter((p) => p.name.startsWith('snap_LM')), R = snaps.filter((p) => p.name.startsWith('snap_RM'));
+  const frontOrBack = direction === 'front' || direction === 'back';
+  if (!L.length || !R.length || !SIDED.test(container.userData.modelId || '') || !frontOrBack) return { lm: L[0], rm: R[0] };
+  const sign = direction === 'front' ? 1 : -1;
+  const outermost = (arr, wide) => {
+    const zMax = Math.max(...arr.map((p) => p.z * sign)), near = arr.filter((p) => p.z * sign > zMax - 0.05);   // the snaps of that plane…
+    return near.reduce((a, b) => (wide(b) > wide(a) ? b : a));                                                    // …and the widest of them
+  };
+  return { lm: outermost(L, (p) => -p.x), rm: outermost(R, (p) => p.x) };
+}
+
+/**
+ * Where a face is in the world, for the editor and for joining faces.
+ * L/R: its left and right ends seen from outside (y = 0); r: direction left to right; n: outward normal; w: width.
+ */
+export function faceGeo(container, faceId) {
+  const F = container.userData.gfxFaces[faceId], direction = baseFace(faceId);
+  let { lm, rm } = snapPair(container, direction);
+  if (!lm || !rm) { lm = { x: F.lo, z: F.zc }; rm = { x: F.hi, z: F.zc }; }          // no snaps (headers): the ends of the fabric stand in
+  const ry = container.rotation.y, c = Math.cos(ry), s = Math.sin(ry);
+  const world = (x, z) => new THREE.Vector3(container.position.x + x * c + z * s, 0, container.position.z - x * s + z * c);
+  const turn = (v) => new THREE.Vector3(v[0] * c + v[2] * s, 0, -v[0] * s + v[2] * c);
+
+  let L, R, w;
+  if (direction === 'front') { L = world(lm.x, lm.z); R = world(rm.x, rm.z); w = Math.abs(rm.x - lm.x); }
+  else if (direction === 'back') { L = world(rm.x, rm.z); R = world(lm.x, lm.z); w = Math.abs(rm.x - lm.x); }
+  else if (direction === 'right') { L = world(F.plane, F.hi); R = world(F.plane, F.lo); w = F.hi - F.lo; }
+  else { L = world(F.plane, F.lo); R = world(F.plane, F.hi); w = F.hi - F.lo; }
+
+  const hasFabric = F.meshes.some((m) => { for (let o = m; o; o = o.parent) if (o.visible === false) return false; return true; });
+  // with no fabric on this side: can the user switch it on (back panel toggle), or does the model simply not have it (door leaf)?
+  const canTurnOn = direction === 'back' && (container.userData.toggleMeshes || []).some((t) => /back_panel/i.test(t.name));
+  return { L, R, r: turn(FACE_DEF[direction].r), n: turn(FACE_DEF[direction].n), w, top: F.top, bot: Math.min(F.bot, F.top), hasFabric, canTurnOn };
+}

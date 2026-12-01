@@ -1,0 +1,90 @@
+// The graph: everything the editor and the shader need, computed from the live scene, and pushing it into the materials.
+import { MIN_FACE, faceKey, splitKey, baseFace } from './common.js';
+import { faceGeo } from './faces.js';
+import { components, layout } from './layout.js';
+import { getImage } from './store.js';
+import { matU, blankTex } from './shader.js';
+
+/**
+ * Faces in the scene, and the sets of faces that share a graphic.
+ * @returns { geo: key -> faceGeo, sets: [{ id, part, keys, s0, par, stripW, top, bot, h, g }], setOfKey: key -> set, itemByUid }
+ *   `g` is the placement every member of the set carries (img, cx, oy, scale, bw, bh, fit)
+ */
+export function buildGraph(itemGroup, items) {
+  const geo = new Map(), itemByUid = new Map(items.map((i) => [i.uid, i]));
+  for (const c of itemGroup.children) {
+    const uid = c.userData.uid;
+    if (!uid || c.userData.isArrayClone || !c.userData.gfxEligible) continue;
+    for (const [face, F] of Object.entries(c.userData.gfxFaces)) {
+      if (!F.mats.length) continue;
+      const g = faceGeo(c, face), direction = baseFace(face);
+      if (g.w < MIN_FACE && direction !== 'front' && direction !== 'back') continue;   // the clipped edge of a door leaf
+      geo.set(faceKey(uid, face), g);
+    }
+  }
+  const keysOfSet = new Map();                      // set id -> faces carrying it
+  for (const [k] of geo) {
+    const { uid, face } = splitKey(k), g = itemByUid.get(uid)?.gfx?.[face];
+    if (!g || !g.set) continue;
+    if (!keysOfSet.has(g.set)) keysOfSet.set(g.set, []);
+    keysOfSet.get(g.set).push(k);
+  }
+  const sets = [], setOfKey = new Map();
+  for (const [id, keys] of keysOfSet) {
+    // the same id can end up on faces that are not next to each other: each group that is, is a set of its own
+    components(keys, geo).forEach((group, part) => {
+      const L = layout(group, geo), first = splitKey(group[0]), g = itemByUid.get(first.uid).gfx[first.face];
+      const set = { id, part, keys: L.chain, s0: L.s0, par: L.par, stripW: L.stripW, top: L.top, bot: L.bot, h: L.h, g };
+      sets.push(set); L.chain.forEach((k) => setOfKey.set(k, set));
+    });
+  }
+  return { geo, sets, setOfKey, itemByUid };
+}
+
+// ── push the graph into the materials ────────────────────
+const reveals = new WeakMap();                      // material -> { t0 } while its "paint sweep" plays
+
+export function applyGraph(itemGroup, items, graph) {
+  const g = graph || buildGraph(itemGroup, items), now = performance.now();
+  for (const c of itemGroup.children) {
+    const uid = c.userData.uid, faces = c.userData.gfxFaces;
+    if (!uid || !c.userData.gfxEligible) continue;
+    for (const [face, F] of Object.entries(faces)) {
+      const key = faceKey(uid, face), set = g.setOfKey.get(key), gx = set && g.itemByUid.get(uid)?.gfx?.[face];
+      const im = gx && gx.img ? getImage(gx.img) : null;
+      for (const mat of F.mats) {
+        const u = matU.get(mat); if (!u) continue;
+        if (!set || !im || !g.geo.get(key).hasFabric) { u.uHas.value = 0; u.uGfx.value = blankTex; reveals.delete(mat); continue; }
+        const prevTex = u.uGfx.value;
+        u.uHas.value = 1; u.uGfx.value = im.tex; u.uS0.value = set.s0.get(key); u.uStripW.value = set.stripW;
+        u.uCenter.value.set(gx.cx, gx.oy + set.bot + set.h / 2); u.uSize.value.set(gx.bw * gx.scale, gx.bh * gx.scale);
+        if (prevTex !== im.tex) { u.uReveal.value = 0; reveals.set(mat, { t0: now }); }
+      }
+    }
+  }
+}
+/** Advance the "paint sweep" that plays when an image first lands. Returns true while animating. */
+export function tickGraphics(itemGroup, now) {
+  let busy = false;
+  for (const c of itemGroup.children) {
+    const faces = c.userData.gfxFaces; if (!faces) continue;
+    for (const F of Object.values(faces)) for (const mat of F.mats) {
+      const r = reveals.get(mat), u = matU.get(mat); if (!r || !u) continue;
+      const t = Math.min(1, (now - r.t0) / 1150), eased = t < 0.5 ? 4 * t * t * t : 1 - Math.pow(-2 * t + 2, 3) / 2;
+      u.uReveal.value = eased;
+      if (t >= 1) reveals.delete(mat); else busy = true;
+    }
+  }
+  return busy;
+}
+/** Cheap fingerprint: when it changes (panel moved, face hidden, gfx edited) the graph is recomputed. */
+export function graphSignature(itemGroup, items) {
+  let s = '';
+  for (const c of itemGroup.children) {
+    if (!c.userData.gfxEligible) continue;
+    const it = items.find((i) => i.uid === c.userData.uid);
+    const shown = Object.values(c.userData.gfxFaces).map((F) => (F.meshes.some((m) => m.visible) ? 1 : 0)).join('');
+    s += `${c.userData.uid}:${c.position.x.toFixed(3)},${c.position.z.toFixed(3)},${c.rotation.y.toFixed(3)}:${shown}:${it?.gfx ? JSON.stringify(it.gfx) : ''};`;
+  }
+  return s;
+}

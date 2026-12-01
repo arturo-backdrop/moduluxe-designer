@@ -1,0 +1,64 @@
+// The shader: patched into the fabric's existing `paint_color` material, so a graphic needs no UVs.
+// It projects the image from "strip" coordinates: `sx` along the unrolled strip of faces, and world height `y`.
+import * as THREE from 'three';
+
+export const matU = new WeakMap();                    // material -> its uniforms (never in userData: clone() would JSON-copy them)
+export const matCenter = new WeakMap();               // material -> fabric centre in container space (tells the outer half of a thick fabric)
+export const blankTex = (() => {
+  const t = new THREE.DataTexture(new Uint8Array([255, 255, 255, 255]), 1, 1, THREE.RGBAFormat);
+  t.needsUpdate = true;
+  return t;
+})();
+
+const VERTEX_DECLARATIONS = 'uniform mat4 uMeshToCont;\nvarying vec3 vGfxPos;\nvarying vec3 vGfxN;';
+const VERTEX_BODY = 'vGfxPos = (uMeshToCont * vec4(transformed, 1.0)).xyz;\nvGfxN = mat3(uMeshToCont) * objectNormal;';
+
+const FRAGMENT_DECLARATIONS = `varying vec3 vGfxPos;
+varying vec3 vGfxN;
+uniform sampler2D uGfx;
+uniform float uHas, uOpacity, uReveal, uStripW, uS0, uHalfW, uMid;
+uniform vec2 uCenter, uSize;
+uniform vec3 uN, uAxis, uCenterP;`;
+
+const FRAGMENT_BODY = `{
+  vec3 gn = normalize(vGfxN);
+  float onFace = step(0.5, dot(gn, uN));
+  float along = dot(vGfxPos - uCenterP, uAxis);
+  // the thickness of the fabric (its end faces) on the outer half of the panel: continue the graphic's edge over it
+  float isCap = step(0.7, abs(dot(gn, uAxis))) * step(0.0, dot(vGfxPos, uN) - uMid);
+  onFace = max(onFace, isCap);
+  float sx = uS0 + uHalfW + mix(along, clamp(along, -uHalfW + 0.0005, uHalfW - 0.0005), isCap);
+  vec2 gUv = (vec2(sx, vGfxPos.y) - uCenter) / uSize + 0.5;
+  vec2 ins = step(vec2(0.0), gUv) * step(gUv, vec2(1.0));
+  float wv = sx / uStripW;
+  float k = clamp((uReveal * 1.3 - wv) / 0.3, 0.0, 1.0);
+  vec4 g = texture2D(uGfx, gUv);
+  float a = g.a * ins.x * ins.y * onFace * k * uOpacity * uHas;
+  vec3 col = mix(diffuseColor.rgb, g.rgb, a);
+  float sweep = smoothstep(0.0, 0.12, k) * (1.0 - smoothstep(0.12, 1.0, k)) * onFace * uHas;
+  col += vec3(1.0, 0.84, 0.5) * sweep * 0.3 * step(uReveal, 0.995);
+  diffuseColor.rgb = col;
+}`;
+
+/** Add the graphic to a fabric material. `meshToCont` takes mesh space to the container's. */
+export function patchMaterial(mat, meshToCont) {
+  const u = {
+    uGfx: { value: blankTex }, uHas: { value: 0 }, uOpacity: { value: 1 }, uReveal: { value: 1 }, uStripW: { value: 1 },
+    uCenter: { value: new THREE.Vector2() }, uSize: { value: new THREE.Vector2(1, 1) },
+    uS0: { value: 0 }, uHalfW: { value: 0.5 }, uMid: { value: -1e9 },
+    uN: { value: new THREE.Vector3(0, 0, 1) }, uAxis: { value: new THREE.Vector3(1, 0, 0) }, uCenterP: { value: new THREE.Vector3() },
+    uMeshToCont: { value: meshToCont },
+  };
+  matU.set(mat, u);
+  mat.customProgramCacheKey = () => 'moduluxe-panel-gfx3';
+  mat.onBeforeCompile = (sh) => {
+    Object.assign(sh.uniforms, u);
+    sh.vertexShader = sh.vertexShader
+      .replace('#include <common>', `#include <common>\n${VERTEX_DECLARATIONS}`)
+      .replace('#include <begin_vertex>', `#include <begin_vertex>\n${VERTEX_BODY}`);
+    sh.fragmentShader = sh.fragmentShader
+      .replace('#include <common>', `#include <common>\n${FRAGMENT_DECLARATIONS}`)
+      .replace('#include <map_fragment>', `#include <map_fragment>\n${FRAGMENT_BODY}`);
+  };
+  mat.needsUpdate = true;
+}

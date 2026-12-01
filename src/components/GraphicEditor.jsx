@@ -3,7 +3,7 @@ import styles from './GraphicEditor.module.css';
 import {
   ingestFile, ingestPdfPage, registerImage, getImage, onImagesChanged,
   opEnsureSet, opAssignImage, opUpdate, opRefit, opClearImage, faceKey, splitKey, GfxError, FACES, FACE_LABEL, baseFace,
-} from '../three/panelGraphics.js';
+} from '../three/graphics/index.js';
 
 const IN = 0.0254;
 const clamp = (v, a, b) => Math.min(b, Math.max(a, v));
