@@ -2,6 +2,18 @@
  "The Core": {
   "faces": [
    {
+    "k": "counter_medium_preset_3|back",
+    "m": "counter_medium",
+    "L": "1.24,0,0.599",
+    "R": "0.264,0,0.599",
+    "n": "0,0,-1",
+    "w": 0.976,
+    "top": 0.959,
+    "bot": 0.001,
+    "fabric": true,
+    "above": false
+   },
+   {
     "k": "counter_medium_preset_3|front",
     "m": "counter_medium",
     "L": "0.264,0,1",
@@ -135,9 +147,10 @@
    }
   ],
   "joins": [
+   "counter_medium_preset_3|back -> counter_medium_preset_3|left counter_medium_preset_3|right",
    "counter_medium_preset_3|front -> counter_medium_preset_3|left counter_medium_preset_3|right",
-   "counter_medium_preset_3|left -> counter_medium_preset_3|front",
-   "counter_medium_preset_3|right -> counter_medium_preset_3|front",
+   "counter_medium_preset_3|left -> counter_medium_preset_3|back counter_medium_preset_3|front",
+   "counter_medium_preset_3|right -> counter_medium_preset_3|back counter_medium_preset_3|front",
    "full_panel_preset_1|back -> full_panel_preset_2|back storage_full_panels_preset_0|right",
    "full_panel_preset_1|front -> full_panel_preset_2|front storage_full_panels_preset_0|front",
    "full_panel_preset_2|back -> full_panel_preset_1|back",
@@ -520,6 +533,18 @@
  },
  "The Ultra": {
   "faces": [
+   {
+    "k": "counter_small_preset_29|back",
+    "m": "counter_small",
+    "L": "0.259,0,0.499",
+    "R": "-0.244,0,0.499",
+    "n": "0,0,-1",
+    "w": 0.503,
+    "top": 0.959,
+    "bot": 0.001,
+    "fabric": true,
+    "above": false
+   },
    {
     "k": "counter_small_preset_29|front",
     "m": "counter_small",
@@ -1086,9 +1111,10 @@
    }
   ],
   "joins": [
+   "counter_small_preset_29|back -> counter_small_preset_29|left counter_small_preset_29|right",
    "counter_small_preset_29|front -> counter_small_preset_29|left counter_small_preset_29|right",
-   "counter_small_preset_29|left -> counter_small_preset_29|front",
-   "counter_small_preset_29|right -> counter_small_preset_29|front",
+   "counter_small_preset_29|left -> counter_small_preset_29|back counter_small_preset_29|front",
+   "counter_small_preset_29|right -> counter_small_preset_29|back counter_small_preset_29|front",
    "door_half_panel_preset_30|front -> full_panel_3_shelves_preset_17|front full_panel_preset_26|front header_half_panel_preset_23|front",
    "door_half_panel_preset_31|front -> full_panel_3_shelves_preset_6|front full_panel_preset_25|front header_half_panel_preset_14|front",
    "full_panel_3_shelves_preset_16|back -> full_panel_3_shelves_preset_17|back half_panel_preset_15|back",
@@ -1137,6 +1163,18 @@
  },
  "The Apex": {
   "faces": [
+   {
+    "k": "counter_small_preset_13|back",
+    "m": "counter_small",
+    "L": "0.502,0,0.566",
+    "R": "-0.002,0,0.566",
+    "n": "0,0,-1",
+    "w": 0.503,
+    "top": 0.959,
+    "bot": 0.001,
+    "fabric": true,
+    "above": false
+   },
    {
     "k": "counter_small_preset_13|front",
     "m": "counter_small",
@@ -1439,9 +1477,10 @@
    }
   ],
   "joins": [
+   "counter_small_preset_13|back -> counter_small_preset_13|left counter_small_preset_13|right",
    "counter_small_preset_13|front -> counter_small_preset_13|left counter_small_preset_13|right",
-   "counter_small_preset_13|left -> counter_small_preset_13|front",
-   "counter_small_preset_13|right -> counter_small_preset_13|front",
+   "counter_small_preset_13|left -> counter_small_preset_13|back counter_small_preset_13|front",
+   "counter_small_preset_13|right -> counter_small_preset_13|back counter_small_preset_13|front",
    "full_panel_3_shelves_preset_9|back -> quarter_panel_preset_11|back quarter_panel_preset_8|back",
    "full_panel_3_shelves_preset_9|front -> header_full_panel_preset_12|front quarter_panel_preset_11|front quarter_panel_preset_8|front",
    "full_panel_preset_0|back -> full_panel_preset_5|back quarter_panel_preset_11|front quarter_panel_preset_1|back",
@@ -1468,6 +1507,18 @@
  },
  "The Peak": {
   "faces": [
+   {
+    "k": "counter_small_preset_6|back",
+    "m": "counter_small",
+    "L": "0.305,0,0.327",
+    "R": "-0.198,0,0.327",
+    "n": "0,0,-1",
+    "w": 0.503,
+    "top": 0.959,
+    "bot": 0.001,
+    "fabric": true,
+    "above": false
+   },
    {
     "k": "counter_small_preset_6|front",
     "m": "counter_small",
@@ -1638,9 +1689,10 @@
    }
   ],
   "joins": [
+   "counter_small_preset_6|back -> counter_small_preset_6|left counter_small_preset_6|right",
    "counter_small_preset_6|front -> counter_small_preset_6|left counter_small_preset_6|right",
-   "counter_small_preset_6|left -> counter_small_preset_6|front",
-   "counter_small_preset_6|right -> counter_small_preset_6|front",
+   "counter_small_preset_6|left -> counter_small_preset_6|back counter_small_preset_6|front",
+   "counter_small_preset_6|right -> counter_small_preset_6|back counter_small_preset_6|front",
    "full_panel_preset_0|back -> full_panel_preset_1|back half_panel_half_height_preset_3|back",
    "full_panel_preset_0|front -> full_panel_preset_1|front half_panel_half_height_preset_3|front header_rectangle_preset_5|front",
    "full_panel_preset_1|back -> full_panel_preset_0|back full_panel_preset_2|back",
@@ -2014,6 +2066,18 @@
  "The Astra": {
   "faces": [
    {
+    "k": "counter_small_preset_3|back",
+    "m": "counter_small",
+    "L": "-0.493,0,0.731",
+    "R": "-0.996,0,0.731",
+    "n": "0,0,-1",
+    "w": 0.503,
+    "top": 0.959,
+    "bot": 0.001,
+    "fabric": true,
+    "above": false
+   },
+   {
     "k": "counter_small_preset_3|front",
     "m": "counter_small",
     "L": "-0.996,0,1.155",
@@ -2195,9 +2259,10 @@
    }
   ],
   "joins": [
+   "counter_small_preset_3|back -> counter_small_preset_3|left counter_small_preset_3|right",
    "counter_small_preset_3|front -> counter_small_preset_3|left counter_small_preset_3|right",
-   "counter_small_preset_3|left -> counter_small_preset_3|front",
-   "counter_small_preset_3|right -> counter_small_preset_3|front",
+   "counter_small_preset_3|left -> counter_small_preset_3|back counter_small_preset_3|front",
+   "counter_small_preset_3|right -> counter_small_preset_3|back counter_small_preset_3|front",
    "full_panel_3_shelves_preset_4|back -> full_panel_preset_0|back",
    "full_panel_3_shelves_preset_4|front -> full_panel_preset_0|front",
    "full_panel_preset_0|back -> full_panel_3_shelves_preset_4|back storage_full_panels_preset_1|left",
@@ -2442,12 +2507,24 @@
    {
     "k": "counter_connector_preset_42|front",
     "m": "counter_connector",
-    "L": "-0.813,0,2.005",
-    "R": "-0.574,0,2.005",
+    "L": "-0.813,0,2.006",
+    "R": "-0.574,0,2.006",
     "n": "0,0,1",
     "w": 0.239,
     "top": 0.959,
     "bot": 0.002,
+    "fabric": true,
+    "above": false
+   },
+   {
+    "k": "counter_medium_preset_41|back",
+    "m": "counter_medium",
+    "L": "-1.421,0,1.473",
+    "R": "-1.421,0,0.497",
+    "n": "1,0,0",
+    "w": 0.976,
+    "top": 0.959,
+    "bot": 0.001,
     "fabric": true,
     "above": false
    },
@@ -2488,6 +2565,18 @@
     "above": false
    },
    {
+    "k": "counter_small_preset_43|back",
+    "m": "counter_small",
+    "L": "-0.785,0,1.583",
+    "R": "-1.288,0,1.583",
+    "n": "0,0,-1",
+    "w": 0.503,
+    "top": 0.959,
+    "bot": 0.001,
+    "fabric": true,
+    "above": false
+   },
+   {
     "k": "counter_small_preset_43|front",
     "m": "counter_small",
     "L": "-1.288,0,2.007",
@@ -2518,6 +2607,18 @@
     "R": "-0.785,0,1.608",
     "n": "1,0,0",
     "w": 0.399,
+    "top": 0.959,
+    "bot": 0.001,
+    "fabric": true,
+    "above": false
+   },
+   {
+    "k": "counter_small_preset_44|back",
+    "m": "counter_small",
+    "L": "-0.076,0,1.584",
+    "R": "-0.579,0,1.584",
+    "n": "0,0,-1",
+    "w": 0.503,
     "top": 0.959,
     "bot": 0.001,
     "fabric": true,
@@ -3428,15 +3529,18 @@
    "corner_connector_preset_40|front -> corner_connector_preset_40|right counter_medium_preset_41|front",
    "corner_connector_preset_40|right -> corner_connector_preset_40|front counter_small_preset_43|front",
    "counter_connector_preset_42|front -> counter_small_preset_43|front counter_small_preset_44|front",
+   "counter_medium_preset_41|back -> counter_medium_preset_41|left counter_medium_preset_41|right counter_small_preset_43|back",
    "counter_medium_preset_41|front -> corner_connector_preset_40|front counter_medium_preset_41|left counter_medium_preset_41|right",
-   "counter_medium_preset_41|left -> counter_medium_preset_41|front",
-   "counter_medium_preset_41|right -> counter_medium_preset_41|front counter_small_preset_43|left",
+   "counter_medium_preset_41|left -> counter_medium_preset_41|back counter_medium_preset_41|front",
+   "counter_medium_preset_41|right -> counter_medium_preset_41|back counter_medium_preset_41|front counter_small_preset_43|left",
+   "counter_small_preset_43|back -> counter_medium_preset_41|back counter_small_preset_43|left counter_small_preset_43|right",
    "counter_small_preset_43|front -> corner_connector_preset_40|right counter_connector_preset_42|front counter_small_preset_43|left counter_small_preset_43|right",
-   "counter_small_preset_43|left -> counter_medium_preset_41|right counter_small_preset_43|front",
-   "counter_small_preset_43|right -> counter_small_preset_43|front",
+   "counter_small_preset_43|left -> counter_medium_preset_41|right counter_small_preset_43|back counter_small_preset_43|front",
+   "counter_small_preset_43|right -> counter_small_preset_43|back counter_small_preset_43|front",
+   "counter_small_preset_44|back -> counter_small_preset_44|left counter_small_preset_44|right",
    "counter_small_preset_44|front -> counter_connector_preset_42|front counter_small_preset_44|left counter_small_preset_44|right",
-   "counter_small_preset_44|left -> counter_small_preset_44|front",
-   "counter_small_preset_44|right -> counter_small_preset_44|front",
+   "counter_small_preset_44|left -> counter_small_preset_44|back counter_small_preset_44|front",
+   "counter_small_preset_44|right -> counter_small_preset_44|back counter_small_preset_44|front",
    "full_panel_3_shelves_preset_0|back -> full_panel_3_shelves_preset_1|back quarter_panel_preset_30|back",
    "full_panel_3_shelves_preset_0|front -> full_panel_3_shelves_preset_1|front quarter_panel_preset_30|front",
    "full_panel_3_shelves_preset_1|back -> full_panel_3_shelves_preset_0|back storage_full_panels_preset_2|back",
@@ -3514,6 +3618,18 @@
  "The Vault": {
   "faces": [
    {
+    "k": "counter_medium_preset_16|back",
+    "m": "counter_medium",
+    "L": "-0.745,0,2.362",
+    "R": "-1.72,0,2.362",
+    "n": "0,0,-1",
+    "w": 0.976,
+    "top": 0.959,
+    "bot": 0.001,
+    "fabric": true,
+    "above": false
+   },
+   {
     "k": "counter_medium_preset_16|front",
     "m": "counter_medium",
     "L": "-1.72,0,2.763",
@@ -3544,6 +3660,18 @@
     "R": "-0.745,0,2.365",
     "n": "1,0,0",
     "w": 0.399,
+    "top": 0.959,
+    "bot": 0.001,
+    "fabric": true,
+    "above": false
+   },
+   {
+    "k": "counter_medium_preset_17|back",
+    "m": "counter_medium",
+    "L": "2.458,0,-1.662",
+    "R": "2.458,0,-0.687",
+    "n": "-1,0,0",
+    "w": 0.976,
     "top": 0.959,
     "bot": 0.001,
     "fabric": true,
@@ -3971,12 +4099,14 @@
    }
   ],
   "joins": [
+   "counter_medium_preset_16|back -> counter_medium_preset_16|left counter_medium_preset_16|right",
    "counter_medium_preset_16|front -> counter_medium_preset_16|left counter_medium_preset_16|right",
-   "counter_medium_preset_16|left -> counter_medium_preset_16|front",
-   "counter_medium_preset_16|right -> counter_medium_preset_16|front",
+   "counter_medium_preset_16|left -> counter_medium_preset_16|back counter_medium_preset_16|front",
+   "counter_medium_preset_16|right -> counter_medium_preset_16|back counter_medium_preset_16|front",
+   "counter_medium_preset_17|back -> counter_medium_preset_17|left counter_medium_preset_17|right",
    "counter_medium_preset_17|front -> counter_medium_preset_17|left counter_medium_preset_17|right",
-   "counter_medium_preset_17|left -> counter_medium_preset_17|front",
-   "counter_medium_preset_17|right -> counter_medium_preset_17|front",
+   "counter_medium_preset_17|left -> counter_medium_preset_17|back counter_medium_preset_17|front",
+   "counter_medium_preset_17|right -> counter_medium_preset_17|back counter_medium_preset_17|front",
    "full_panel_preset_0|back -> full_panel_preset_1|back",
    "full_panel_preset_0|front -> full_panel_preset_1|front",
    "full_panel_preset_10|back -> shelves_module_m2_preset_9|back",
@@ -4013,6 +4143,18 @@
  },
  "The Alcove": {
   "faces": [
+   {
+    "k": "counter_small_preset_5|back",
+    "m": "counter_small",
+    "L": "-0.581,0,0.67",
+    "R": "-1.084,0,0.67",
+    "n": "0,0,-1",
+    "w": 0.503,
+    "top": 0.959,
+    "bot": 0.001,
+    "fabric": true,
+    "above": false
+   },
    {
     "k": "counter_small_preset_5|front",
     "m": "counter_small",
@@ -4255,9 +4397,10 @@
    }
   ],
   "joins": [
+   "counter_small_preset_5|back -> counter_small_preset_5|left counter_small_preset_5|right",
    "counter_small_preset_5|front -> counter_small_preset_5|left counter_small_preset_5|right",
-   "counter_small_preset_5|left -> counter_small_preset_5|front",
-   "counter_small_preset_5|right -> counter_small_preset_5|front",
+   "counter_small_preset_5|left -> counter_small_preset_5|back counter_small_preset_5|front",
+   "counter_small_preset_5|right -> counter_small_preset_5|back counter_small_preset_5|front",
    "full_panel_3_shelves_preset_9|back -> shelves_left_preset_3|back storage_full_panels_preset_2|back",
    "full_panel_3_shelves_preset_9|front -> shelves_left_preset_3|front storage_full_panels_preset_2|left",
    "full_panel_preset_0|back -> multimedia_tv_preset_8|back quarter_panel_preset_6|back",
@@ -4282,12 +4425,24 @@
    {
     "k": "counter_connector_preset_8|front",
     "m": "counter_connector",
-    "L": "1.482,0,1.145",
-    "R": "1.721,0,1.145",
+    "L": "1.482,0,1.146",
+    "R": "1.721,0,1.146",
     "n": "0,0,1",
     "w": 0.239,
     "top": 0.959,
     "bot": 0.002,
+    "fabric": true,
+    "above": false
+   },
+   {
+    "k": "counter_medium_preset_6|back",
+    "m": "counter_medium",
+    "L": "1.488,0,0.751",
+    "R": "0.512,0,0.751",
+    "n": "0,0,-1",
+    "w": 0.976,
+    "top": 0.959,
+    "bot": 0.001,
     "fabric": true,
     "above": false
    },
@@ -4322,6 +4477,18 @@
     "R": "1.488,0,0.753",
     "n": "1,0,0",
     "w": 0.399,
+    "top": 0.959,
+    "bot": 0.001,
+    "fabric": true,
+    "above": false
+   },
+   {
+    "k": "counter_medium_preset_7|back",
+    "m": "counter_medium",
+    "L": "2.691,0,0.751",
+    "R": "1.715,0,0.751",
+    "n": "0,0,-1",
+    "w": 0.976,
     "top": 0.959,
     "bot": 0.001,
     "fabric": true,
@@ -4534,12 +4701,14 @@
   ],
   "joins": [
    "counter_connector_preset_8|front -> counter_medium_preset_6|front counter_medium_preset_7|front",
+   "counter_medium_preset_6|back -> counter_medium_preset_6|left counter_medium_preset_6|right",
    "counter_medium_preset_6|front -> counter_connector_preset_8|front counter_medium_preset_6|left counter_medium_preset_6|right",
-   "counter_medium_preset_6|left -> counter_medium_preset_6|front",
-   "counter_medium_preset_6|right -> counter_medium_preset_6|front",
+   "counter_medium_preset_6|left -> counter_medium_preset_6|back counter_medium_preset_6|front",
+   "counter_medium_preset_6|right -> counter_medium_preset_6|back counter_medium_preset_6|front",
+   "counter_medium_preset_7|back -> counter_medium_preset_7|left counter_medium_preset_7|right",
    "counter_medium_preset_7|front -> counter_connector_preset_8|front counter_medium_preset_7|left counter_medium_preset_7|right",
-   "counter_medium_preset_7|left -> counter_medium_preset_7|front",
-   "counter_medium_preset_7|right -> counter_medium_preset_7|front",
+   "counter_medium_preset_7|left -> counter_medium_preset_7|back counter_medium_preset_7|front",
+   "counter_medium_preset_7|right -> counter_medium_preset_7|back counter_medium_preset_7|front",
    "full_panel_preset_1|back -> full_panel_preset_2|back multimedia_tv_preset_3|back",
    "full_panel_preset_1|front -> full_panel_preset_2|front multimedia_tv_preset_3|front",
    "full_panel_preset_2|back -> full_panel_preset_1|back storage_full_panels_preset_0|back",
@@ -4558,6 +4727,18 @@
  },
  "The Onyx": {
   "faces": [
+   {
+    "k": "counter_small_preset_1|back",
+    "m": "counter_small",
+    "L": "1.05,0,0.73",
+    "R": "0.546,0,0.73",
+    "n": "0,0,-1",
+    "w": 0.503,
+    "top": 0.959,
+    "bot": 0.001,
+    "fabric": true,
+    "above": false
+   },
    {
     "k": "counter_small_preset_1|front",
     "m": "counter_small",
@@ -4728,9 +4909,10 @@
    }
   ],
   "joins": [
+   "counter_small_preset_1|back -> counter_small_preset_1|left counter_small_preset_1|right",
    "counter_small_preset_1|front -> counter_small_preset_1|left counter_small_preset_1|right",
-   "counter_small_preset_1|left -> counter_small_preset_1|front",
-   "counter_small_preset_1|right -> counter_small_preset_1|front",
+   "counter_small_preset_1|left -> counter_small_preset_1|back counter_small_preset_1|front",
+   "counter_small_preset_1|right -> counter_small_preset_1|back counter_small_preset_1|front",
    "door_full_panel_preset_3|front -> full_panel_1_shelf_preset_4|front full_panel_preset_0|front full_panel_preset_6|back",
    "full_panel_1_shelf_preset_4|back -> full_panel_preset_5|front",
    "full_panel_1_shelf_preset_4|front -> door_full_panel_preset_3|front full_panel_preset_5|back",
@@ -5269,6 +5451,18 @@
     "above": false
    },
    {
+    "k": "counter_medium_preset_10|back",
+    "m": "counter_medium",
+    "L": "0.758,0,0.73",
+    "R": "0.758,0,1.705",
+    "n": "-1,0,0",
+    "w": 0.976,
+    "top": 0.959,
+    "bot": 0.001,
+    "fabric": true,
+    "above": false
+   },
+   {
     "k": "counter_medium_preset_10|front",
     "m": "counter_medium",
     "L": "1.16,0,1.705",
@@ -5305,6 +5499,18 @@
     "above": false
    },
    {
+    "k": "counter_medium_preset_5|back",
+    "m": "counter_medium",
+    "L": "0.634,0,1.835",
+    "R": "-0.342,0,1.835",
+    "n": "0,0,-1",
+    "w": 0.976,
+    "top": 0.959,
+    "bot": 0.001,
+    "fabric": true,
+    "above": false
+   },
+   {
     "k": "counter_medium_preset_5|front",
     "m": "counter_medium",
     "L": "-0.342,0,2.236",
@@ -5335,6 +5541,18 @@
     "R": "0.634,0,1.838",
     "n": "1,0,0",
     "w": 0.399,
+    "top": 0.959,
+    "bot": 0.001,
+    "fabric": true,
+    "above": false
+   },
+   {
+    "k": "counter_medium_preset_8|back",
+    "m": "counter_medium",
+    "L": "-0.466,0,1.702",
+    "R": "-0.466,0,0.726",
+    "n": "1,0,0",
+    "w": 0.976,
     "top": 0.959,
     "bot": 0.001,
     "fabric": true,
@@ -5640,15 +5858,18 @@
    "corner_connector_preset_7|right -> corner_connector_preset_7|front counter_medium_preset_10|front",
    "corner_connector_preset_9|front -> corner_connector_preset_9|right",
    "corner_connector_preset_9|right -> corner_connector_preset_9|front counter_medium_preset_8|front",
+   "counter_medium_preset_10|back -> counter_medium_preset_10|left counter_medium_preset_10|right counter_medium_preset_5|back",
    "counter_medium_preset_10|front -> corner_connector_preset_11|front corner_connector_preset_7|right counter_medium_preset_10|left counter_medium_preset_10|right",
-   "counter_medium_preset_10|left -> counter_medium_preset_10|front counter_medium_preset_5|right",
-   "counter_medium_preset_10|right -> counter_medium_preset_10|front",
+   "counter_medium_preset_10|left -> counter_medium_preset_10|back counter_medium_preset_10|front counter_medium_preset_5|right",
+   "counter_medium_preset_10|right -> counter_medium_preset_10|back counter_medium_preset_10|front",
+   "counter_medium_preset_5|back -> counter_medium_preset_10|back counter_medium_preset_5|left counter_medium_preset_5|right counter_medium_preset_8|back",
    "counter_medium_preset_5|front -> corner_connector_preset_6|right corner_connector_preset_7|front counter_medium_preset_5|left counter_medium_preset_5|right",
-   "counter_medium_preset_5|left -> counter_medium_preset_5|front counter_medium_preset_8|right",
-   "counter_medium_preset_5|right -> counter_medium_preset_10|left counter_medium_preset_5|front",
+   "counter_medium_preset_5|left -> counter_medium_preset_5|back counter_medium_preset_5|front counter_medium_preset_8|right",
+   "counter_medium_preset_5|right -> counter_medium_preset_10|left counter_medium_preset_5|back counter_medium_preset_5|front",
+   "counter_medium_preset_8|back -> counter_medium_preset_5|back counter_medium_preset_8|left counter_medium_preset_8|right",
    "counter_medium_preset_8|front -> corner_connector_preset_6|front corner_connector_preset_9|right counter_medium_preset_8|left counter_medium_preset_8|right",
-   "counter_medium_preset_8|left -> counter_medium_preset_8|front",
-   "counter_medium_preset_8|right -> counter_medium_preset_5|left counter_medium_preset_8|front",
+   "counter_medium_preset_8|left -> counter_medium_preset_8|back counter_medium_preset_8|front",
+   "counter_medium_preset_8|right -> counter_medium_preset_5|left counter_medium_preset_8|back counter_medium_preset_8|front",
    "full_panel_preset_1|back -> console_module_tv_preset_2|back storage_full_panels_preset_0|back",
    "full_panel_preset_1|front -> console_module_tv_preset_2|front header_rectangle_preset_12|front storage_full_panels_preset_0|right",
    "full_panel_preset_3|back -> console_module_tv_preset_2|back storage_full_panels_preset_4|back",

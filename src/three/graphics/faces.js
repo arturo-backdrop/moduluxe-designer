@@ -11,6 +11,7 @@ import { FACES, FACE_DEF, PAINT_MAT, SIDED, NOSNAP, ON_FABRIC, CARVE, MAX_SLAB, 
 import { matU, matCenter, patchMaterial } from './shader.js';
 
 const emptyFace = () => ({ mats: [], meshes: [], top: 0, bot: Infinity, lo: Infinity, hi: -Infinity, plane: 0, zc: 0 });
+const DEPTH = { back: 0.1 };      // how far behind the outermost fabric a face may reach: the door of a counter swings out ajar
 const SIDE_REACH = 0.03;       // a side wall cannot reach past the module's front/back planes by more than this
 
 /** Matrix that takes a mesh's space to the container's. */
@@ -50,7 +51,7 @@ function splitShell(m, container, mc, center, only) {
   if (only) {                                    // a counter has small pieces inside its body that face the same way: keep the outermost ones only
     const outer = {};
     for (const tr of tris) if (tr.face) outer[tr.face] = Math.max(outer[tr.face] ?? -Infinity, tr.off);
-    for (const tr of tris) if (tr.face && tr.off < outer[tr.face] - 0.01) tr.face = null;
+    for (const tr of tris) if (tr.face && tr.off < outer[tr.face] - (DEPTH[tr.face] || 0.01)) tr.face = null;
   }
   const take = new Map();                        // direction -> triangles (tiny ones are trim, not fabric)
   for (const tr of tris) {
@@ -133,9 +134,9 @@ function collectFaces(container, meshes, { sided, zFront, zBack, only }) {
     for (const mat of paintMaterialsOf(m)) {
       const carved = m.userData.gfxFace;
       if (carved) { if (!isSliver(carved, box)) put(carved, m, mat, mc, box); continue; }                         // carved out of a shell earlier
-      if (box.max.z - box.min.z <= MAX_SLAB) { put((box.min.z + box.max.z) / 2 >= 0 ? 'front' : 'back', m, mat, mc, box); continue; }   // flat panel
+      if (!only && box.max.z - box.min.z <= MAX_SLAB) { put((box.min.z + box.max.z) / 2 >= 0 ? 'front' : 'back', m, mat, mc, box); continue; }   // flat panel
       if (!sided) continue;                                                                                      // a deep box (counter): not a panel face
-      if (box.max.x - box.min.x <= MAX_SLAB) {                                                                   // a flat side wall
+      if (!only && box.max.x - box.min.x <= MAX_SLAB) {                                                          // a flat side wall
         if (box.max.z - box.min.z >= MIN_FACE) put(slotFor((box.min.x + box.max.x) / 2 >= center.x ? 'right' : 'left', box), m, mat, mc, box);
         continue;
       }
