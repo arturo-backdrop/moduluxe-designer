@@ -1,7 +1,7 @@
 import React, { useEffect, useRef } from 'react';
 import * as THREE from 'three';
 import { OrbitControls } from 'three/examples/jsm/controls/OrbitControls.js';
-import { ensurePanel, hasFaceAbove, isGraphicPanel, buildGraph, applyGraph, tickGraphics, graphSignature, faceKey, splitKey, canAdd, opUpdate, onImagesChanged, ensureImages, usedImageIds, setMaxTexture, gfxMemoryMB, FACES } from '../three/panelGraphics.js';
+import { ensurePanel, hasFaceAbove, isGraphicPanel, buildGraph, applyGraph, tickGraphics, graphSignature, faceKey, splitKey, canAdd, opUpdate, onImagesChanged, ensureImages, usedImageIds, setMaxTexture, gfxMemoryMB, baseFace } from '../three/panelGraphics.js';
 import { createFloorSlab } from '../three/floorSlab.js';
 import { createContactShadows } from '../three/contactShadows.js';
 import { EXRLoader } from 'three/examples/jsm/loaders/EXRLoader.js';
@@ -1688,8 +1688,8 @@ export default function Viewport({ config, floorSize, sceneItems, onSceneItemsCh
     function gfxFaceFacingCamera(uid) {
       // the face of this module that looks most directly at the camera (front/back for panels, any of 4 for closets)
       let best = 'front', bd = -Infinity;
-      for (const f of FACES) {
-        const g = gfxGraph && gfxGraph.geo.get(faceKey(uid, f)); if (!g) continue;
+      for (const [k, g] of (gfxGraph ? gfxGraph.geo : [])) {
+        const sk = splitKey(k); if (sk.uid !== uid) continue; const f = sk.face;
         const c = g.L.clone().add(g.R).multiplyScalar(0.5);
         const d = g.n.dot(camera.position.clone().sub(c).normalize());
         if (d > bd) { bd = d; best = f; }
@@ -1724,7 +1724,7 @@ export default function Viewport({ config, floorSize, sceneItems, onSceneItemsCh
         layer.appendChild(el);
         gfxBadgeEls.push({ el, key });
       };
-      set.keys.forEach((k, i) => mk(k, String(i + 1), splitKey(k).face !== activeFace ? 'back' : '', 'in'));
+      set.keys.forEach((k, i) => mk(k, String(i + 1), baseFace(splitKey(k).face) !== baseFace(activeFace) ? 'back' : '', 'in'));
       for (const [k] of gfxGraph.geo) if (!set.keys.includes(k) && canAdd(gfxGraph, set, k)) mk(k, '+', '', 'cand');
     }
     function gfxPlaceBadges() {
@@ -1786,7 +1786,7 @@ export default function Viewport({ config, floorSize, sceneItems, onSceneItemsCh
         const mat = Array.isArray(h.object.material) ? h.object.material[h.face.materialIndex] : h.object.material;
         if (!mat || mat.name !== 'paint_color') return null;
         const wn = h.face.normal.clone().transformDirection(h.object.matrixWorld);
-        for (const f of FACES) {
+        for (const f of Object.keys(c.userData.gfxFaces)) {
           if (!c.userData.gfxFaces[f].meshes.includes(h.object)) continue;
           const key = faceKey(c.userData.uid, f), g = gfxGraph.geo.get(key);
           if (g && g.n.dot(wn) > 0.5) return { key, point: h.point };

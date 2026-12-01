@@ -2,7 +2,7 @@ import React, { useState, useEffect, useRef, useCallback } from 'react';
 import styles from './GraphicEditor.module.css';
 import {
   ingestFile, ingestPdfPage, registerImage, getImage, onImagesChanged,
-  opEnsureSet, opAssignImage, opUpdate, opRefit, opClearImage, faceKey, splitKey, GfxError, FACES, FACE_LABEL,
+  opEnsureSet, opAssignImage, opUpdate, opRefit, opClearImage, faceKey, splitKey, GfxError, FACES, FACE_LABEL, baseFace,
 } from '../three/panelGraphics.js';
 
 const IN = 0.0254;
@@ -30,7 +30,8 @@ export default function GraphicEditor({ engRef, items, edit, msg, onSelectKey, o
   const { uid, face } = splitKey(edit.key);
   const set = graph.setOfKey.get(edit.key) || null;
   const img = set && set.g.img ? getImage(set.g.img) : null;
-  const faceList = FACES.filter((f) => graph.geo.has(faceKey(uid, f)));
+  const present = [...graph.geo.keys()].map(splitKey).filter((q) => q.uid === uid).map((q) => q.face);
+  const faceList = FACES.filter((b) => present.some((f) => baseFace(f) === b));     // one tab per direction; a wall of several panels is picked on the 3D badges
   const hasOther = faceList.length > 1;
 
   // an undo can remove the empty set we were editing: make it again
@@ -166,7 +167,7 @@ export default function GraphicEditor({ engRef, items, edit, msg, onSelectKey, o
 
   if (!set) return <div className={styles.root}><div className={styles.scroll}><button className={styles.back} onClick={onDone}>&larr; Back to catalog</button></div></div>;
   const g = set.g, ox = (g.cx - set.stripW / 2) / IN, oy = g.oy / IN;
-  const backs = set.keys.map((k, i) => (splitKey(k).face !== face ? i + 1 : 0)).filter(Boolean);
+  const backs = set.keys.map((k, i) => (baseFace(splitKey(k).face) !== baseFace(face) ? i + 1 : 0)).filter(Boolean);
 
   return (
     <section className={styles.root} aria-label="Panel graphic">
@@ -178,11 +179,11 @@ export default function GraphicEditor({ engRef, items, edit, msg, onSelectKey, o
         {hasOther && (
           <div className={styles.seg} role="group" aria-label="Side of the module">
             {faceList.map((f) => (
-              <button key={f} type="button" aria-pressed={face === f} onClick={() => face !== f && onSelectKey(faceKey(uid, f), { focus: true })}>{FACE_LABEL[f]}</button>
+              <button key={f} type="button" aria-pressed={baseFace(face) === f} onClick={() => baseFace(face) !== f && onSelectKey(faceKey(uid, present.find((x) => baseFace(x) === f)), { focus: true })}>{FACE_LABEL[f]}</button>
             ))}
           </div>
         )}
-        <p className={styles.cap}>{backs.length ? `Panel${backs.length > 1 ? 's' : ''} ${backs.join(', ')} use${backs.length > 1 ? '' : 's'} another side of the module.` : `Editing the ${FACE_LABEL[face].toLowerCase()} of the module you selected.`}</p>
+        <p className={styles.cap}>{backs.length ? `Panel${backs.length > 1 ? 's' : ''} ${backs.join(', ')} use${backs.length > 1 ? '' : 's'} another side of the module.` : `Editing the ${FACE_LABEL[baseFace(face)].toLowerCase()} of the module you selected.`}</p>
 
         {sideSets.length > 1 && (
           <div className={styles.chips} aria-label="Graphics on this side">

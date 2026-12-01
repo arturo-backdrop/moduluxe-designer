@@ -21,13 +21,17 @@ export function setMaxTexture(gpuMax) { MAX_TEX = Math.min(gpuMax || 2048, 2048)
 
 export const MAX_FILE = 40 * 1024 * 1024;
 const PAINT_MAT = 'paint_color';
-export const FACES = ['front', 'back', 'left', 'right'];
+export const FACES = ['front', 'back', 'left', 'right'];          // the four directions; a wall made of several flat panels gets one face per panel: 'left', 'left2', 'left3'...
 export const FACE_LABEL = { front: 'Front', back: 'Back', left: 'Left side', right: 'Right side' };
+export const baseFace = (f) => f.replace(/\d+$/, '');
+const isSide = (f) => { const b = baseFace(f); return b === 'left' || b === 'right'; };
 // outward normal and left-to-right direction (seen from outside) of each face, in container space
 const FACE_DEF = { front: { n: [0, 0, 1], r: [1, 0, 0] }, back: { n: [0, 0, -1], r: [-1, 0, 0] }, right: { n: [1, 0, 0], r: [0, 0, -1] }, left: { n: [-1, 0, 0], r: [0, 0, 1] } };
 const SIDED = /^(storage_|header_(full|half|double)_panels)/;   // models whose side walls and deep shell (closets, 4-face headers) can carry graphics too
 const NOSNAP = /^header_/;   // flat models without snap_LM/RM: the ends of the fabric stand in for them
-const emptyFaces = () => Object.fromEntries(FACES.map((f) => [f, { mats: [], meshes: [], top: 0, bot: Infinity, lo: Infinity, hi: -Infinity, plane: 0, zc: 0 }]));
+const emptyFace = () => ({ mats: [], meshes: [], top: 0, bot: Infinity, lo: Infinity, hi: -Infinity, plane: 0, zc: 0 });
+const emptyFaces = () => Object.fromEntries(FACES.map((f) => [f, emptyFace()]));
+const MIN_FACE = 0.1;                         // metres: a piece of side wall narrower than this is an edge, not a panel
 const MAX_SLAB = 0.25;                        // metres: thickest fabric piece we treat as a panel face (flat slabs ~0.003, door leaves ~0.17)
 const V_TOL = 0.05, STACK_TOL = 0.15;         // metres: a face sits "on top of" another when its bottom meets the other's top and both ends line up
 const JOIN_TOL = 0.2;                         // metres: ends closer than this are "touching"
@@ -369,12 +373,20 @@ export function ensurePanel(container) {
   const put = (face, m, mat, mc, wb) => {
     if (!matU.has(mat)) patchMaterial(mat, mc.clone());
     matCenter.set(mat, wb.getCenter(new THREE.Vector3()));
-    const F = faces[face];
+    const F = faces[face] || (faces[face] = emptyFace());
     F.mats.push(mat); F.meshes.push(m); F.top = Math.max(F.top, wb.max.y); F.bot = Math.min(F.bot, wb.min.y); F.zc = (wb.min.z + wb.max.z) / 2;
-    const side = face === 'left' || face === 'right';
+    const side = isSide(face);
     // a side wall cannot reach past the module's front/back planes: the edge of an ajar door leaf swings out beyond them and would break the join with the neighbour
     F.lo = Math.min(F.lo, side ? Math.max(wb.min.z, zBack - 0.03) : wb.min.x); F.hi = Math.max(F.hi, side ? Math.min(wb.max.z, zFront + 0.03) : wb.max.x);
     if (side) F.plane = (wb.min.x + wb.max.x) / 2;
+  };
+  // each flat panel of a wall gets its own face; pieces that overlap one already there belong to it
+  const slotFor = (base, wb) => {
+    for (let n = 1; ; n++) {
+      const id = n === 1 ? base : base + n, F = faces[id];
+      if (!F || !F.mats.length) return id;
+      if (Math.min(wb.max.z, F.hi) - Math.max(wb.min.z, F.lo) > 0.01) return id;
+    }
   };
   const handle = (m) => {
     const mats = Array.isArray(m.material) ? m.material : [m.material];
@@ -382,20 +394,23 @@ export function ensurePanel(container) {
     const mc = toCont(m, container), wb = m.geometry.boundingBox.clone().applyMatrix4(mc);
     mats.forEach((mat) => {
       if (!mat || mat.name !== PAINT_MAT) return;
-      if (m.userData.gfxFace) return put(m.userData.gfxFace, m, mat, mc, wb);                                        // carved out earlier
+      if (m.userData.gfxFace) return isSide(m.userData.gfxFace) && wb.max.z - wb.min.z < MIN_FACE ? undefined : put(m.userData.gfxFace, m, mat, mc, wb);   // carved out earlier (slivers: the edge of a door leaf, not a panel)
       if (wb.max.z - wb.min.z <= MAX_SLAB) return put((wb.min.z + wb.max.z) / 2 >= 0 ? 'front' : 'back', m, mat, mc, wb);   // flat panel: front or back
       if (!sided) return;                                                                                              // a deep box (counter): not a panel face
-      if (wb.max.x - wb.min.x <= MAX_SLAB) return put((wb.min.x + wb.max.x) / 2 >= center.x ? 'right' : 'left', m, mat, mc, wb);   // a flat side wall
+      if (wb.max.x - wb.min.x <= MAX_SLAB) return wb.max.z - wb.min.z < MIN_FACE ? undefined : put(slotFor((wb.min.x + wb.max.x) / 2 >= center.x ? 'right' : 'left', wb), m, mat, mc, wb);   // a flat side wall: each panel of the wall is its own face
       if (Array.isArray(m.material)) return;
       splitShell(m, container, mc, center).forEach((sm) => {
-        sm.geometry.computeBoundingBox(); put(sm.userData.gfxFace, sm, sm.material, toCont(sm, container), sm.geometry.boundingBox.clone().applyMatrix4(toCont(sm, container)));
+        sm.geometry.computeBoundingBox();
+        const sb = sm.geometry.boundingBox.clone().applyMatrix4(toCont(sm, container));
+        if (isSide(sm.userData.gfxFace) && sb.max.z - sb.min.z < MIN_FACE) return;   // a sliver (the edge of a door leaf), not a panel
+        put(sm.userData.gfxFace, sm, sm.material, toCont(sm, container), sb);
       });
     });
   };
   list.forEach(handle);
   // where each face sits, for the shader
-  for (const face of FACES) {
-    const F = faces[face], d = FACE_DEF[face], side = face === 'left' || face === 'right';
+  for (const face of Object.keys(faces)) {
+    const F = faces[face], d = FACE_DEF[baseFace(face)], side = isSide(face);
     for (const mat of F.mats) {
       const u = matU.get(mat); if (!u) continue;
       u.uN.value.set(d.n[0], d.n[1], d.n[2]); u.uAxis.value.set(d.r[0], d.r[1], d.r[2]);
@@ -406,7 +421,7 @@ export function ensurePanel(container) {
     }
   }
   container.userData.gfxFaces = faces;
-  container.userData.gfxEligible = sided ? FACES.some((f) => faces[f].mats.length > 0) : faces.front.mats.length > 0;
+  container.userData.gfxEligible = sided ? Object.values(faces).some((F) => F.mats.length > 0) : faces.front.mats.length > 0;
   return container.userData.gfxEligible ? faces : null;
 }
 function isLive(container, mat) {
@@ -432,8 +447,8 @@ function snapPair(container, face) {
   };
   return { lm: best(L, (p) => -p.x), rm: best(R, (p) => p.x) };
 }
-function faceGeo(container, face) {
-  const f = container.userData.gfxFaces[face];
+function faceGeo(container, faceId) {
+  const f = container.userData.gfxFaces[faceId], face = baseFace(faceId);
   let { lm, rm } = snapPair(container, face);
   if (!lm || !rm) { lm = { x: f.lo, z: f.zc }; rm = { x: f.hi, z: f.zc }; }
   const ry = container.rotation.y, c = Math.cos(ry), s = Math.sin(ry);
@@ -526,7 +541,7 @@ export function buildGraph(itemGroup, items) {
   for (const c of itemGroup.children) {
     const uid = c.userData.uid; if (!uid || c.userData.isArrayClone) continue;
     if (!c.userData.gfxEligible) continue;
-    for (const face of FACES) { if (c.userData.gfxFaces[face].mats.length) geo.set(faceKey(uid, face), faceGeo(c, face)); }
+    for (const face of Object.keys(c.userData.gfxFaces)) { if (!c.userData.gfxFaces[face].mats.length) continue; const g = faceGeo(c, face); if (g.w < MIN_FACE && baseFace(face) !== 'front' && baseFace(face) !== 'back') continue; geo.set(faceKey(uid, face), g); }
   }
   const bySet = new Map();
   for (const [k] of geo) {
@@ -554,7 +569,7 @@ export function applyGraph(itemGroup, items, graph) {
   for (const c of itemGroup.children) {
     const uid = c.userData.uid, faces = c.userData.gfxFaces;
     if (!uid || !c.userData.gfxEligible) continue;
-    for (const face of FACES) {
+    for (const face of Object.keys(faces)) {
       const key = faceKey(uid, face), set = g.setOfKey.get(key), gx = set && g.itemByUid.get(uid)?.gfx?.[face], im = gx && gx.img ? getImage(gx.img) : null;
       for (const mat of faces[face].mats) {
         const u = matU.get(mat); if (!u) continue;
@@ -572,7 +587,7 @@ export function tickGraphics(itemGroup, now) {
   let busy = false;
   for (const c of itemGroup.children) {
     const faces = c.userData.gfxFaces; if (!faces) continue;
-    for (const face of FACES) for (const mat of faces[face].mats) {
+    for (const face of Object.keys(faces)) for (const mat of faces[face].mats) {
       const r = reveals.get(mat), u = matU.get(mat); if (!r || !u) continue;
       const t = Math.min(1, (now - r.t0) / 1150), e = t < 0.5 ? 4 * t * t * t : 1 - Math.pow(-2 * t + 2, 3) / 2;
       u.uReveal.value = e; if (t >= 1) reveals.delete(mat); else busy = true;
@@ -586,7 +601,7 @@ export function graphSignature(itemGroup, items) {
   for (const c of itemGroup.children) {
     if (!c.userData.gfxEligible) continue;
     const it = items.find((i) => i.uid === c.userData.uid);
-    s += `${c.userData.uid}:${c.position.x.toFixed(3)},${c.position.z.toFixed(3)},${c.rotation.y.toFixed(3)}:${FACES.map((f) => (c.userData.gfxFaces[f].meshes.some((m) => m.visible) ? 1 : 0)).join('')}:${it?.gfx ? JSON.stringify(it.gfx) : ''};`;
+    s += `${c.userData.uid}:${c.position.x.toFixed(3)},${c.position.z.toFixed(3)},${c.rotation.y.toFixed(3)}:${Object.keys(c.userData.gfxFaces).map((f) => (c.userData.gfxFaces[f].meshes.some((m) => m.visible) ? 1 : 0)).join('')}:${it?.gfx ? JSON.stringify(it.gfx) : ''};`;
   }
   return s;
 }
