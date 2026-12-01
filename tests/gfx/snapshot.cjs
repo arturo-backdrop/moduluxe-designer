@@ -9,7 +9,8 @@ const { chromium } = require(process.env.PLAYWRIGHT || 'playwright');
 const LIB = process.env.LIB || '/home/claude/backdrop-3d-library/models/backdrops/Moduluxe/';
 const PORT = process.env.PORT || 4179;
 const EXPECTED = require('path').join(__dirname, 'expected/snapshot.json');
-const PRESETS = ['The Core', 'The Vortex', 'The Ultra', 'The Apex', 'The Peak', 'Pulse', 'The Astra', 'The Spotlight'];
+const PRESETS = ['The Core', 'The Vortex', 'The Ultra', 'The Apex', 'The Peak', 'Pulse', 'The Astra', 'The Spotlight',
+  'The Bloom', 'The Vault', 'The Alcove', 'The Phoenix', 'The Onyx', 'The Nook', 'The Astra Flex'];   // the last seven cover shelves, console and TV models
 
 async function openPreset(browser, name) {
   const page = await browser.newPage({ viewport: { width: 1440, height: 860 } });
