@@ -1,6 +1,7 @@
 // The shader: patched into the fabric's existing `paint_color` material, so a graphic needs no UVs.
 // It projects the image from "strip" coordinates: `sx` along the unrolled strip of faces, and world height `y`.
 import * as THREE from 'three';
+import { EMISSIVE_MAT } from './common.js';
 
 export const matU = new WeakMap();                    // material -> its uniforms (never in userData: clone() would JSON-copy them)
 export const matCenter = new WeakMap();               // material -> fabric centre in container space (tells the outer half of a thick fabric)
@@ -19,9 +20,10 @@ uniform sampler2D uGfx;
 uniform float uHas, uOpacity, uReveal, uStripW, uS0, uHalfW, uMid;
 uniform vec2 uCenter, uSize;
 uniform vec3 uN, uAxis, uCenterP, uUp;
-uniform float uVOff, uRot;`;
+uniform float uVOff, uRot, uGlow;`;
 
-const FRAGMENT_BODY = `{
+const FRAGMENT_BODY = `vec3 gfxCol = vec3(0.0); float gfxA = 0.0;
+{
   vec3 gn = normalize(vGfxN);
   float onFace = step(0.5, dot(gn, uN));
   float along = dot(vGfxPos - uCenterP, uAxis);
@@ -37,11 +39,16 @@ const FRAGMENT_BODY = `{
   vec2 tUv = uRot < 0.5 ? gUv : uRot < 1.5 ? vec2(0.5 - d.y, 0.5 + d.x) : uRot < 2.5 ? vec2(0.5 - d.x, 0.5 - d.y) : vec2(0.5 + d.y, 0.5 - d.x);
   vec4 g = texture2D(uGfx, tUv);
   float a = g.a * ins.x * ins.y * onFace * k * uOpacity * uHas;
+  gfxCol = g.rgb; gfxA = a;
   vec3 col = mix(diffuseColor.rgb, g.rgb, a);
   float sweep = smoothstep(0.0, 0.12, k) * (1.0 - smoothstep(0.12, 1.0, k)) * onFace * uHas;
   col += vec3(1.0, 0.84, 0.5) * sweep * 0.3 * step(uReveal, 0.995);
   diffuseColor.rgb = col;
 }`;
+
+// A lit fabric (a lightbox) shows the image as light, not just as colour: the image replaces its glow where it covers it.
+const FRAGMENT_EMISSIVE = 'totalEmissiveRadiance = mix(totalEmissiveRadiance, gfxCol * uGlow, gfxA * step(0.5, uGlow));';
+export const LIT_GLOW = 0.9;
 
 /** Add the graphic to a fabric material. `meshToCont` takes mesh space to the container's. */
 export function patchMaterial(mat, meshToCont) {
@@ -49,11 +56,11 @@ export function patchMaterial(mat, meshToCont) {
     uGfx: { value: blankTex }, uHas: { value: 0 }, uOpacity: { value: 1 }, uReveal: { value: 1 }, uStripW: { value: 1 },
     uCenter: { value: new THREE.Vector2() }, uSize: { value: new THREE.Vector2(1, 1) },
     uS0: { value: 0 }, uHalfW: { value: 0.5 }, uMid: { value: -1e9 },
-    uUp: { value: new THREE.Vector3(0, 1, 0) }, uVOff: { value: 0 }, uRot: { value: 0 }, uN: { value: new THREE.Vector3(0, 0, 1) }, uAxis: { value: new THREE.Vector3(1, 0, 0) }, uCenterP: { value: new THREE.Vector3() },
+    uUp: { value: new THREE.Vector3(0, 1, 0) }, uVOff: { value: 0 }, uRot: { value: 0 }, uGlow: { value: mat.name === EMISSIVE_MAT ? LIT_GLOW : 0 }, uN: { value: new THREE.Vector3(0, 0, 1) }, uAxis: { value: new THREE.Vector3(1, 0, 0) }, uCenterP: { value: new THREE.Vector3() },
     uMeshToCont: { value: meshToCont },
   };
   matU.set(mat, u);
-  mat.customProgramCacheKey = () => 'moduluxe-panel-gfx5';
+  mat.customProgramCacheKey = () => 'moduluxe-panel-gfx6';
   mat.onBeforeCompile = (sh) => {
     Object.assign(sh.uniforms, u);
     sh.vertexShader = sh.vertexShader
@@ -61,7 +68,8 @@ export function patchMaterial(mat, meshToCont) {
       .replace('#include <begin_vertex>', `#include <begin_vertex>\n${VERTEX_BODY}`);
     sh.fragmentShader = sh.fragmentShader
       .replace('#include <common>', `#include <common>\n${FRAGMENT_DECLARATIONS}`)
-      .replace('#include <map_fragment>', `#include <map_fragment>\n${FRAGMENT_BODY}`);
+      .replace('#include <map_fragment>', `#include <map_fragment>\n${FRAGMENT_BODY}`)
+      .replace('#include <emissivemap_fragment>', `#include <emissivemap_fragment>\n${FRAGMENT_EMISSIVE}`);
   };
   mat.needsUpdate = true;
 }

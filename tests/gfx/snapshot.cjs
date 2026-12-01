@@ -15,8 +15,9 @@ const PRESETS = ['The Core', 'The Vortex', 'The Ultra', 'The Apex', 'The Peak', 
 async function openPreset(browser, name) {
   const page = await browser.newPage({ viewport: { width: 1440, height: 860 } });
   await page.route(/\.glb(\?.*)?$/, (r) => {
-    const f = LIB + decodeURIComponent(r.request().url().split('?')[0].split('/').pop());
-    if (fs.existsSync(f)) r.fulfill({ status: 200, contentType: 'model/gltf-binary', headers: { 'access-control-allow-origin': '*' }, body: fs.readFileSync(f) });
+    const name = decodeURIComponent(r.request().url().split('?')[0].split('/').pop());
+    const f = [LIB + name, LIB + '../FireFlies/' + name].find((q) => fs.existsSync(q));     // the Arch Lightbox lives in the FireFlies folder
+    if (f) r.fulfill({ status: 200, contentType: 'model/gltf-binary', headers: { 'access-control-allow-origin': '*' }, body: fs.readFileSync(f) });
     else r.continue();
   });
   await page.goto(`http://localhost:${PORT}/?q=0&test=1`, { waitUntil: 'networkidle', timeout: 60000 });
@@ -42,6 +43,18 @@ async function snapshotOf(page) {
   });
 }
 
+// the Arch Lightbox is in no preset: add one to an open design and report only its faces
+const ARCH = 'Arch Lightbox';
+async function openArch(browser) {
+  const page = await openPreset(browser, 'The Core');
+  await page.evaluate(() => window.__moduluxe.setItems((prev) => [...prev, { uid: 'arch_test_1', kind: 'model', x: 6, z: 0, rotY: 0, color: '#ffd27a', yOffset: 0, parentUid: null, localOffset: null, pivotX: 6, pivotZ: 0, groupIds: [], modelId: '3_5ft_arch_lightbox', socketStates: {}, toggleStates: {}, catalogId: '3_5ft_arch_lightbox' }]));
+  await page.waitForFunction(() => [...window.__moduluxe.eng().gfx.graph().geo.keys()].some((k) => k.startsWith('arch_test_1|')), null, { timeout: 30000 });
+  await page.waitForTimeout(1500);
+  const all = await snapshotOf(page);
+  await page.close();
+  return { faces: all.faces.filter((f) => f.k.startsWith('arch_test_1|')), joins: all.joins.filter((j) => j.startsWith('arch_test_1|')) };
+}
+
 async function waitForServer() {
   for (let i = 0; i < 50; i++) { try { const r = await fetch(`http://localhost:${PORT}/`); if (r.ok) return; } catch (e) { /* not up yet */ } await new Promise((r) => setTimeout(r, 200)); }
   throw new Error('vite preview did not start');
@@ -49,14 +62,18 @@ async function waitForServer() {
 
 (async () => {
   const update = process.argv.includes('--update'), asked = process.argv.slice(2).filter((a) => !a.startsWith('--'));
-  const names = asked.length ? asked : PRESETS;
+  const names = asked.length ? asked : [...PRESETS, ARCH];
   const server = spawn('npx', ['vite', 'preview', '--port', PORT, '--strictPort'], { stdio: 'ignore' });
   let browser;
   try {
     await waitForServer();
     browser = await chromium.launch({ executablePath: process.env.CHROME || '/usr/bin/google-chrome', headless: true, args: ['--no-sandbox', '--use-gl=angle', '--use-angle=swiftshader', '--enable-unsafe-swiftshader', '--ignore-gpu-blocklist'] });
     const actual = {};
-    for (const n of names) { const page = await openPreset(browser, n); actual[n] = await snapshotOf(page); await page.close(); console.log(`${n}: ${actual[n].faces.length} faces`); }
+    for (const n of names) {
+      if (n === ARCH) actual[n] = await openArch(browser);
+      else { const page = await openPreset(browser, n); actual[n] = await snapshotOf(page); await page.close(); }
+      console.log(`${n}: ${actual[n].faces.length} faces`);
+    }
     const expected = fs.existsSync(EXPECTED) ? JSON.parse(fs.readFileSync(EXPECTED, 'utf8')) : {};
     if (update) { fs.mkdirSync(require('path').dirname(EXPECTED), { recursive: true }); fs.writeFileSync(EXPECTED, JSON.stringify({ ...expected, ...actual }, null, 1) + '\n'); console.log('expected file updated'); return; }
     const bad = names.filter((n) => JSON.stringify(actual[n]) !== JSON.stringify(expected[n]));

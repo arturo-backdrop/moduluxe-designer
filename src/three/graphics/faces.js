@@ -7,7 +7,7 @@
 //   (x for front/back, z for sides); plane: x of a side wall; zc: z of a front/back face.
 // `faceGeo` then turns a face into world coordinates for the editor.
 import * as THREE from 'three';
-import { FACES, FACE_DEF, PAINT_MAT, SIDED, NOSNAP, ON_FABRIC, CARVE, HORIZONTAL, MAX_SLAB, MIN_FACE, baseFace, isSide } from './common.js';
+import { FACES, FACE_DEF, PAINT_MAT, SIDED, NOSNAP, ON_FABRIC, CARVE, HORIZONTAL, LIGHTBOX, fabricOf, MAX_SLAB, MIN_FACE, baseFace, isSide } from './common.js';
 import { matU, matCenter, patchMaterial } from './shader.js';
 
 const emptyFace = () => ({ mats: [], meshes: [], top: 0, bot: Infinity, lo: Infinity, hi: -Infinity, plane: 0, zc: 0, vlo: Infinity, vhi: -Infinity, yc: 0 });   // vlo/vhi/yc: depth and height of a horizontal face
@@ -91,17 +91,70 @@ function splitShell(m, container, mc, center, only) {
   return parts;
 }
 
+// ── the Arch Lightbox: one lit mesh -> one mesh per plane ──
+/** A mesh made of only the listed triangles of `g`, with every attribute. */
+function gatherTriangles(g, list) {
+  const idx = g.index, vi = (t, k) => (idx ? idx.getX(t * 3 + k) : t * 3 + k), out = new THREE.BufferGeometry();
+  for (const [name, at] of Object.entries(g.attributes)) {
+    const arr = new at.array.constructor(list.length * 3 * at.itemSize);
+    list.forEach((t, i) => {
+      for (let k = 0; k < 3; k++) { const v = vi(t, k); for (let c = 0; c < at.itemSize; c++) arr[(i * 3 + k) * at.itemSize + c] = at.array[v * at.itemSize + c]; }
+    });
+    out.setAttribute(name, new THREE.BufferAttribute(arr, at.itemSize, at.normalized));
+  }
+  return out;
+}
+const PLANE_TOL = 0.03;            // triangles of a lightbox closer than this along their normal are the same plane
+/**
+ * The lit fabric of an Arch Lightbox is a single mesh: the front and back of both legs and the underside of the beam.
+ * Carve one mesh per plane: `front`/`back` (the legs; the outer face of a leg is `front`/`back`, the one inside the arch gets a number) and `down` (the beam).
+ * The original mesh stays, hidden, so the halo is still sized from the whole lightbox.
+ */
+function splitPlanes(m, container, mc) {
+  const g = m.geometry, pos = g.attributes.position, idx = g.index, nTri = (idx ? idx.count : pos.count) / 3;
+  const vi = (t, k) => (idx ? idx.getX(t * 3 + k) : t * 3 + k);
+  const A = new THREE.Vector3(), B = new THREE.Vector3(), C = new THREE.Vector3(), n = new THREE.Vector3(), cen = new THREE.Vector3();
+  const tris = []; let maxArea = 0;
+  for (let t = 0; t < nTri; t++) {
+    A.fromBufferAttribute(pos, vi(t, 0)).applyMatrix4(mc); B.fromBufferAttribute(pos, vi(t, 1)).applyMatrix4(mc); C.fromBufferAttribute(pos, vi(t, 2)).applyMatrix4(mc);
+    n.copy(B).sub(A).cross(C.clone().sub(A)); const area = n.length() / 2; if (area < 1e-9) continue;
+    n.normalize(); cen.copy(A).add(B).add(C).multiplyScalar(1 / 3); maxArea = Math.max(maxArea, area);
+    let dir = null;
+    if (n.z > 0.7) dir = 'front'; else if (n.z < -0.7) dir = 'back'; else if (n.y < -0.7 && cen.y > 0.5) dir = 'down';   // the underside of a leg, at the floor, is not a face
+    if (dir) tris.push({ t, area, dir, z: cen.z });
+  }
+  const faceOf = new Map();                                     // triangle -> face id
+  for (const dir of ['front', 'back']) {
+    const sign = dir === 'front' ? 1 : -1;                         // the outermost plane first ('front', 'back'), then the ones inside ('front2', 'back2')
+    const list = tris.filter((tr) => tr.dir === dir && tr.area >= maxArea * 0.002).sort((a, b) => (b.z - a.z) * sign);
+    let plane = -1, last = Infinity;
+    for (const tr of list) { if (Math.abs(tr.z - last) > PLANE_TOL) plane++; last = tr.z; faceOf.set(tr.t, plane ? dir + (plane + 1) : dir); }
+  }
+  for (const tr of tris) if (tr.dir === 'down' && tr.area >= maxArea * 0.002) faceOf.set(tr.t, 'down');
+  const take = new Map(); faceOf.forEach((face, t) => { if (!take.has(face)) take.set(face, []); take.get(face).push(t); });
+  if (!take.size) return [];
+  const parts = [];
+  take.forEach((list, face) => {
+    const sm = new THREE.Mesh(gatherTriangles(g, list), m.material.clone());
+    sm.name = `${m.name || 'lit'}|${face}`; sm.castShadow = m.castShadow; sm.receiveShadow = m.receiveShadow;
+    sm.position.copy(m.position); sm.quaternion.copy(m.quaternion); sm.scale.copy(m.scale);
+    sm.userData = { ...m.userData, gfxFace: face }; m.parent.add(sm); parts.push(sm);
+  });
+  m.userData.gfxRest = true; m.visible = false;
+  return parts;
+}
+
 // ── collecting the faces of a model ──────────────────────
-const paintMaterialsOf = (m) => (Array.isArray(m.material) ? m.material : [m.material]).filter((mat) => mat && mat.name === PAINT_MAT);
+const paintMaterialsOf = (m, name = PAINT_MAT) => (Array.isArray(m.material) ? m.material : [m.material]).filter((mat) => mat && mat.name === name);
 const isSliver = (face, box) => isSide(face) && box.max.z - box.min.z < MIN_FACE;   // the edge of a door leaf, not a panel
 
 /**
  * Sort every fabric piece of the model into its face.
  * @returns the faces, front and back always present
  */
-function collectFaces(container, meshes, { sided, zFront, zBack, only, horizontal }) {
+function collectFaces(container, meshes, { sided, zFront, zBack, only, horizontal, lightbox, matName }) {
   const faces = Object.fromEntries(FACES.map((f) => [f, emptyFace()]));
-  if (horizontal) faces.down = emptyFace();
+  if (horizontal || lightbox) faces.down = emptyFace();
 
   // the middle of the fabric, to tell the outside of a shell from its lining
   const union = new THREE.Box3();
@@ -120,6 +173,13 @@ function collectFaces(container, meshes, { sided, zFront, zBack, only, horizonta
       F.plane = (box.min.x + box.max.x) / 2;
     } else { F.lo = Math.min(F.lo, box.min.x); F.hi = Math.max(F.hi, box.max.x); }
   };
+  const putDown = (m, mat, mc, box) => {                                                                       // a horizontal face: its width runs along x, its "height" along z
+    if (!matU.has(mat)) patchMaterial(mat, mc.clone());
+    matCenter.set(mat, box.getCenter(new THREE.Vector3()));
+    const F = faces.down; F.mats.push(mat); F.meshes.push(m);
+    F.lo = Math.min(F.lo, box.min.x); F.hi = Math.max(F.hi, box.max.x); F.vlo = Math.min(F.vlo, box.min.z); F.vhi = Math.max(F.vhi, box.max.z);
+    F.yc = (box.min.y + box.max.y) / 2; F.top = box.max.y; F.bot = box.min.y;
+  };
   // each flat panel of a wall gets its own face ('left', 'left2'…); a piece that overlaps one already there belongs to it
   const slotFor = (direction, box) => {
     for (let n = 1; ; n++) {
@@ -133,14 +193,19 @@ function collectFaces(container, meshes, { sided, zFront, zBack, only, horizonta
   for (const m of meshes) {
     m.geometry.computeBoundingBox();
     const mc = toCont(m, container), box = m.geometry.boundingBox.clone().applyMatrix4(mc);
-    for (const mat of paintMaterialsOf(m)) {
+    for (const mat of paintMaterialsOf(m, matName)) {
       if (horizontal) {                                                                                           // a canopy: only the fabric under it is a face (the back panel is the top)
         if (isBackPanel(m)) continue;
-        if (!matU.has(mat)) patchMaterial(mat, mc.clone());
-        matCenter.set(mat, box.getCenter(new THREE.Vector3()));
-        const F = faces.down; F.mats.push(mat); F.meshes.push(m);
-        F.lo = Math.min(F.lo, box.min.x); F.hi = Math.max(F.hi, box.max.x); F.vlo = Math.min(F.vlo, box.min.z); F.vhi = Math.max(F.vhi, box.max.z);
-        F.yc = (box.min.y + box.max.y) / 2; F.top = box.max.y; F.bot = box.min.y;
+        putDown(m, mat, mc, box);
+        continue;
+      }
+      if (lightbox) {                                                                                             // an Arch Lightbox: carved into one mesh per plane
+        const parts = m.userData.gfxFace ? [m] : Array.isArray(m.material) ? [] : splitPlanes(m, container, mc);
+        for (const sm of parts) {
+          sm.geometry.computeBoundingBox();
+          const smc = toCont(sm, container), sb = sm.geometry.boundingBox.clone().applyMatrix4(smc), face = sm.userData.gfxFace;
+          if (face === 'down') putDown(sm, sm.material, smc, sb); else put(face, sm, sm.material, smc, sb);
+        }
         continue;
       }
       const carved = m.userData.gfxFace;
@@ -186,7 +251,7 @@ export function ensurePanel(container) {
   const modelId = container.userData.modelId || '';
   const snaps = container.userData.snapPoints || [];
   const lm = snaps.find((p) => p.name.startsWith('snap_LM')), rm = snaps.find((p) => p.name.startsWith('snap_RM'));
-  const horizontal = HORIZONTAL.test(modelId), onFabric = ON_FABRIC.test(modelId), noSnap = !lm || !rm || onFabric || horizontal;     // no usable snaps: the ends of the fabric stand in
+  const horizontal = HORIZONTAL.test(modelId), lightbox = LIGHTBOX.test(modelId), matName = fabricOf(modelId), onFabric = ON_FABRIC.test(modelId), noSnap = !lm || !rm || onFabric || horizontal;     // no usable snaps: the ends of the fabric stand in
   if (noSnap && !NOSNAP.test(modelId) && !onFabric && !horizontal) return null;
   container.updateMatrixWorld(true);
 
@@ -194,14 +259,14 @@ export function ensurePanel(container) {
   const meshes = [];
   container.traverse((m) => {
     if (!m.isMesh || m.userData.isMeta || !m.geometry || m.userData.gfxRest) return;
-    if (paintMaterialsOf(m).length) meshes.push(m);
+    if (paintMaterialsOf(m, matName).length) meshes.push(m);
   });
   const zs = snaps.filter((q) => /^snap_[LR]M/.test(q.name)).map((q) => q.z);
-  const faces = collectFaces(container, meshes, { sided, zFront: zs.length && !onFabric ? Math.max(...zs) : Infinity, zBack: zs.length && !onFabric ? Math.min(...zs) : -Infinity, only, horizontal });
+  const faces = collectFaces(container, meshes, { sided, zFront: zs.length && !onFabric ? Math.max(...zs) : Infinity, zBack: zs.length && !onFabric ? Math.min(...zs) : -Infinity, only, horizontal, lightbox, matName });
   aimShaders(faces, { noSnap, lm, rm });
 
   container.userData.gfxFaces = faces;
-  container.userData.gfxEligible = horizontal ? faces.down.mats.length > 0 : sided ? Object.values(faces).some((F) => F.mats.length > 0) : faces.front.mats.length > 0;
+  container.userData.gfxEligible = horizontal ? faces.down.mats.length > 0 : lightbox ? Object.values(faces).some((F) => F.mats.length > 0) : sided ? Object.values(faces).some((F) => F.mats.length > 0) : faces.front.mats.length > 0;
   return container.userData.gfxEligible ? faces : null;
 }
 export const isGraphicPanel = (container) => !!container?.userData.gfxEligible;

@@ -1,7 +1,7 @@
 import React, { useEffect, useRef } from 'react';
 import * as THREE from 'three';
 import { OrbitControls } from 'three/examples/jsm/controls/OrbitControls.js';
-import { ensurePanel, hasFaceAbove, isGraphicPanel, buildGraph, applyGraph, tickGraphics, graphSignature, faceKey, splitKey, canAdd, opUpdate, onImagesChanged, ensureImages, usedImageIds, setMaxTexture, gfxMemoryMB, baseFace } from '../three/graphics/index.js';
+import { ensurePanel, hasFaceAbove, isGraphicPanel, buildGraph, applyGraph, tickGraphics, graphSignature, faceKey, splitKey, canAdd, opUpdate, onImagesChanged, ensureImages, usedImageIds, setMaxTexture, gfxMemoryMB, baseFace, LIGHTBOX } from '../three/graphics/index.js';
 import { createFloorSlab } from '../three/floorSlab.js';
 import { createContactShadows } from '../three/contactShadows.js';
 import { EXRLoader } from 'three/examples/jsm/loaders/EXRLoader.js';
@@ -1759,6 +1759,8 @@ export default function Viewport({ config, floorSize, sceneItems, onSceneItemsCh
         const dist = Math.min(Math.max(Math.max(sh / (2 * tv), sw / (2 * th)) * 1.2 + 0.6, 3), 20);
         const side = camera.position.clone().sub(tgt); side.y = 0;
         if (side.length() < 0.3) side.copy(g0.u).multiplyScalar(-1);   // away from the wall it hangs from
+        const lit = itemsRef.current.find(i => i.uid === splitKey(key).uid);
+        if (lit && LIGHTBOX.test(lit.modelId || '')) side.copy(g0.r).multiplyScalar(Math.sign(side.dot(g0.r)) || 1);   // an arch: look at its beam from the open side, not through a leg
         side.normalize();
         const endPos = tgt.clone().addScaledVector(side, dist); endPos.y = 1.0;
         const sp = camera.position.clone(), st = controls.target.clone(), t0 = performance.now();
@@ -1785,7 +1787,17 @@ export default function Viewport({ config, floorSize, sceneItems, onSceneItemsCh
         const sum = keys.reduce((a, k) => a.add(graph.geo.get(k).n), new THREE.Vector3());   // around a corner: look from the inside
         if (sum.length() > 0.3) dir = sum.normalize();       // a closed ring (all four sides) sums to ~0: keep the side being edited
       }
-      const endPos = target.clone().addScaledVector(dir, dist * 0.96); endPos.y = target.y + dist * 0.12;
+      let reach = dist * 0.96;
+      {                                                            // a face inside an arch: stop the camera before the other side, or it looks at the back of it
+        const uid0 = splitKey(key).uid, ray = new THREE.Raycaster(target.clone().addScaledVector(dir, 0.05), dir);
+        ray.far = reach;
+        for (const h of ray.intersectObjects(itemGroup.children, true)) {
+          if (h.object.userData.isMeta || !h.object.visible) continue;
+          let c = h.object; while (c && c.parent !== itemGroup) c = c.parent;
+          if (c && c.userData.uid === uid0) { reach = Math.max(h.distance - 0.3, 1.2); break; }
+        }
+      }
+      const endPos = target.clone().addScaledVector(dir, reach); endPos.y = target.y + reach / 0.96 * 0.12;
       const sp = camera.position.clone(), st = controls.target.clone(), t0 = performance.now();
       gfxFocusAnim = t0;
       (function tick() {
@@ -1807,7 +1819,7 @@ export default function Viewport({ config, floorSize, sceneItems, onSceneItemsCh
         let c = h.object; while (c && c.parent !== itemGroup) c = c.parent;
         if (!c || !c.userData.gfxEligible) return null;
         const mat = Array.isArray(h.object.material) ? h.object.material[h.face.materialIndex] : h.object.material;
-        if (!mat || mat.name !== 'paint_color') return null;
+        if (!mat || (mat.name !== 'paint_color' && mat.name !== 'emissive_color')) return null;      // the fabric: painted, or lit (a lightbox)
         const wn = h.face.normal.clone().transformDirection(h.object.matrixWorld);
         for (const f of Object.keys(c.userData.gfxFaces)) {
           if (!c.userData.gfxFaces[f].meshes.includes(h.object)) continue;
@@ -2074,6 +2086,7 @@ export default function Viewport({ config, floorSize, sceneItems, onSceneItemsCh
           m.emissive = emColor.clone();
           m.emissiveIntensity = EM_INTENSITY;
           m.needsUpdate = true;
+          if (child.userData.gfxFace) return;       // a face carved out of a lightbox for its graphic: the original mesh already makes the halo
 
           // Force matrix update before reading bounds
           child.updateWorldMatrix(true, false);

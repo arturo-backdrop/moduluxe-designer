@@ -6554,5 +6554,76 @@
    "storage_full_panels_preset_6|left -> full_panel_preset_5|front storage_full_panels_preset_6|back storage_full_panels_preset_6|front",
    "storage_full_panels_preset_6|right -> storage_full_panels_preset_6|back storage_full_panels_preset_6|front"
   ]
+ },
+ "Arch Lightbox": {
+  "faces": [
+   {
+    "k": "arch_test_1|back",
+    "m": "3_5ft_arch_lightbox",
+    "L": "6.522,0,-0.049",
+    "R": "5.47,0,-0.049",
+    "n": "0,0,-1",
+    "w": 1.052,
+    "top": 2.443,
+    "bot": 0.011,
+    "fabric": true,
+    "above": false
+   },
+   {
+    "k": "arch_test_1|back2",
+    "m": "3_5ft_arch_lightbox",
+    "L": "6.515,0,2.48",
+    "R": "5.463,0,2.48",
+    "n": "0,0,-1",
+    "w": 1.052,
+    "top": 2.443,
+    "bot": 0.011,
+    "fabric": true,
+    "above": false
+   },
+   {
+    "k": "arch_test_1|down",
+    "m": "3_5ft_arch_lightbox",
+    "L": "6.515,2.349,1.261",
+    "R": "5.463,2.349,1.261",
+    "n": "0,-1,0",
+    "w": 1.052,
+    "top": -0.045,
+    "bot": -2.477,
+    "fabric": true,
+    "above": false
+   },
+   {
+    "k": "arch_test_1|front",
+    "m": "3_5ft_arch_lightbox",
+    "L": "5.463,0,2.572",
+    "R": "6.515,0,2.572",
+    "n": "0,0,1",
+    "w": 1.052,
+    "top": 2.443,
+    "bot": 0.011,
+    "fabric": true,
+    "above": false
+   },
+   {
+    "k": "arch_test_1|front2",
+    "m": "3_5ft_arch_lightbox",
+    "L": "5.47,0,0.044",
+    "R": "6.522,0,0.044",
+    "n": "0,0,1",
+    "w": 1.052,
+    "top": 2.443,
+    "bot": 0.011,
+    "fabric": true,
+    "above": false
+   }
+  ],
+  "joins": [
+   "arch_test_1|back -> ",
+   "arch_test_1|back2 -> ",
+   "arch_test_1|down -> ",
+   "arch_test_1|front -> ",
+   "arch_test_1|front2 -> "
+  ]
  }
 }
