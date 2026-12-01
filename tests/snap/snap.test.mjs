@@ -16,6 +16,20 @@ function snapTo(drag, stat) {  // same rule as the app: closest snap pair within
   assert.ok(best.d < 0.12, `no snap within radius (${best.d.toFixed(3)} m)`);
   drag.position.x += best.dx; drag.position.z += best.dz; return best;
 }
+// Outer skins (the white fabric you see) must lie on the same plane where two pieces meet: no step between them.
+function planes(p) {
+  const out = {}, c = Math.cos(p.rotation.y), s = Math.sin(p.rotation.y);
+  for (const [k, v] of Object.entries(FX[p.id].skins)) {
+    const nl = k[0] === 'x' ? [k[1] === '+' ? 1 : -1, 0] : [0, k[1] === '+' ? 1 : -1];          // local normal (x, z)
+    const nx = nl[0] * c + nl[1] * s, nz = -nl[0] * s + nl[1] * c;                               // world normal
+    out[(Math.abs(nx) > 0.5 ? 'x' : 'z') + ((nx + nz) > 0 ? '+' : '-')] = (nx * p.position.x + nz * p.position.z) + v;
+  }
+  return out;
+}
+function assertNoStep(a, b, label) {
+  const A = planes(a), B = planes(b);
+  for (const k of Object.keys(A)) if (k in B && Math.abs(A[k] - B[k]) < 0.05) assert.ok(Math.abs(A[k] - B[k]) < MM, `${label}: step of ${((A[k] - B[k]) * 1000).toFixed(1)} mm on the ${k} skin`);
+}
 const MM = Number(process.env.MM || 0.0006);
 function assertFlush(a, b, label) {
   const A = box(a), B = box(b), ox = Math.min(A.x1, B.x1) - Math.max(A.x0, B.x0), oz = Math.min(A.z1, B.z1) - Math.max(A.z0, B.z0);
@@ -26,6 +40,7 @@ function assertFlush(a, b, label) {
   assert.ok(Math.abs(touch) < MM, `${label}: gap/overlap ${(touch * 1000).toFixed(2)} mm`);
   assert.ok(Math.abs(sideA[0] - sideA[2]) < 0.003 && Math.abs(sideA[1] - sideA[3]) < 0.003, `${label}: not same depth (${sideA.map((v) => v.toFixed(4))})`);
   assert.ok(side > 0.4, `${label}: boxes do not face each other`);
+  assertNoStep(a, b, label);
 }
 let n = 0; const ok = (name, fn) => { fn(); n++; console.log('ok', name); };
 // Put `dragId` (turned by rotY) with its snap `mate` roughly on `stat`'s snap `target`, a few cm off, then snap it for real.
