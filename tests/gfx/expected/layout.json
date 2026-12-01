@@ -12,7 +12,8 @@
       "scale": 1,
       "bw": 1,
       "bh": 1,
-      "fit": "fill"
+      "fit": "fill",
+      "rot": 0
      }
     }
    },
@@ -27,7 +28,8 @@
       "scale": 1,
       "bw": 1,
       "bh": 1,
-      "fit": "fill"
+      "fit": "fill",
+      "rot": 0
      }
     }
    },
@@ -42,7 +44,8 @@
       "scale": 1,
       "bw": 1,
       "bh": 1,
-      "fit": "fill"
+      "fit": "fill",
+      "rot": 0
      }
     }
    }
@@ -87,7 +90,8 @@
       "scale": 1,
       "bw": 1,
       "bh": 1,
-      "fit": "fill"
+      "fit": "fill",
+      "rot": 0
      }
     }
    },
@@ -102,7 +106,8 @@
       "scale": 1,
       "bw": 1,
       "bh": 1,
-      "fit": "fill"
+      "fit": "fill",
+      "rot": 0
      }
     }
    },
@@ -117,7 +122,8 @@
       "scale": 1,
       "bw": 1,
       "bh": 1,
-      "fit": "fill"
+      "fit": "fill",
+      "rot": 0
      }
     }
    }
@@ -164,7 +170,8 @@
       "scale": 1,
       "bw": 1,
       "bh": 1,
-      "fit": "fill"
+      "fit": "fill",
+      "rot": 0
      }
     }
    },
@@ -179,7 +186,8 @@
       "scale": 1,
       "bw": 1,
       "bh": 1,
-      "fit": "fill"
+      "fit": "fill",
+      "rot": 0
      }
     }
    },
@@ -194,7 +202,8 @@
       "scale": 1,
       "bw": 1,
       "bh": 1,
-      "fit": "fill"
+      "fit": "fill",
+      "rot": 0
      }
     }
    }
@@ -263,7 +272,8 @@
       "scale": 1,
       "bw": 1,
       "bh": 1,
-      "fit": "fill"
+      "fit": "fill",
+      "rot": 0
      }
     }
    },
@@ -278,7 +288,8 @@
       "scale": 1,
       "bw": 1,
       "bh": 1,
-      "fit": "fill"
+      "fit": "fill",
+      "rot": 0
      }
     }
    }
@@ -320,7 +331,8 @@
       "scale": 1,
       "bw": 1,
       "bh": 1,
-      "fit": "fill"
+      "fit": "fill",
+      "rot": 0
      }
     }
    },
@@ -335,7 +347,8 @@
       "scale": 1,
       "bw": 1,
       "bh": 1,
-      "fit": "fill"
+      "fit": "fill",
+      "rot": 0
      }
     }
    }
@@ -475,7 +488,8 @@
       "scale": 1,
       "bw": 1,
       "bh": 1,
-      "fit": "fill"
+      "fit": "fill",
+      "rot": 0
      },
      "left2": {
       "set": "g0",
@@ -485,7 +499,8 @@
       "scale": 1,
       "bw": 1,
       "bh": 1,
-      "fit": "fill"
+      "fit": "fill",
+      "rot": 0
      }
     }
    }

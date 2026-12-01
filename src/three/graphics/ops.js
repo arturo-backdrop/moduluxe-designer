@@ -7,13 +7,15 @@ import { buildChain, components, layout } from './layout.js';
 // ── helpers ──────────────────────────────────────────────
 const mapItems = (items, fn) => items.map((i) => fn(i) || i);
 const gfxOf = (graph, key) => { const { uid, face } = splitKey(key); return graph.itemByUid.get(uid)?.gfx?.[face]; };
-const freshGfx = () => ({ set: newId('g'), img: null, cx: 0, oy: 0, scale: 1, bw: 1, bh: 1, fit: 'fill' });
+const freshGfx = () => ({ set: newId('g'), img: null, cx: 0, oy: 0, scale: 1, bw: 1, bh: 1, fit: 'fill', rot: 0 });
 
 /** Change (or, with null, remove) the graphic of one face. */
 function setFace(items, key, patch) {
   const { uid, face } = splitKey(key);
   return mapItems(items, (i) => (i.uid !== uid ? null : { ...i, gfx: { ...(i.gfx || {}), [face]: patch === null ? undefined : { ...(i.gfx?.[face] || {}), ...patch } } }));
 }
+/** Aspect of the image as it lies on the strip: a quarter turn swaps its width and height. */
+export const stripAspect = (im, rot) => ((rot || 0) % 2 ? 1 / im.aspect : im.aspect);
 /** Size of the image that covers a strip: 'fill' covers it all (cropping), anything else shows it all (letterboxed). */
 function fillBase(stripW, height, aspect, fit) {
   const wide = stripW / height > aspect;
@@ -69,7 +71,7 @@ export function opAdd(graph, items, set, key) {
   const im = g.img ? getImage(g.img) : null;
   // with an image: refit it to the longer strip (the strip's centre is the same whether the new panel went left or right)
   const patch = im
-    ? { fit: g.fit || 'fill', scale: 1, oy: 0, cx: L.stripW / 2, ...fillBase(L.stripW, L.h, im.aspect, g.fit || 'fill') }
+    ? { fit: g.fit || 'fill', scale: 1, oy: 0, cx: L.stripW / 2, ...fillBase(L.stripW, L.h, stripAspect(im, g.rot), g.fit || 'fill') }
     : { cx: g.cx + delta };
   for (const k of keys) out = setFace(out, k, { ...g, set: set.id, ...patch });
   return out;
@@ -78,11 +80,17 @@ export function opAdd(graph, items, set, key) {
 // ── the image of a set ───────────────────────────────────
 /** Put an image on a whole set, fitted to its panels. */
 export function opAssignImage(graph, items, set, imgId) {
-  const im = getImage(imgId), base = fillBase(set.stripW, set.h, im.aspect, 'fill');
+  const im = getImage(imgId), base = fillBase(set.stripW, set.h, stripAspect(im, set.g.rot), 'fill');
   return opUpdate(items, set, { img: imgId, fit: 'fill', scale: 1, oy: 0, cx: set.stripW / 2, ...base });
 }
 export function opRefit(items, set, fit) {
   const im = getImage(set.g.img); if (!im) return items;
-  return opUpdate(items, set, { fit, ...fillBase(set.stripW, set.h, im.aspect, fit) });
+  return opUpdate(items, set, { fit, ...fillBase(set.stripW, set.h, stripAspect(im, set.g.rot), fit) });
 }
 export const opClearImage = (items, set) => opUpdate(items, set, { img: null });
+/** Turn the image a quarter turn clockwise and refit it (same sizing mode, centred). */
+export function opRotate(items, set) {
+  const im = getImage(set.g.img); if (!im) return items;
+  const rot = ((set.g.rot || 0) + 1) % 4, fit = set.g.fit || 'fill';
+  return opUpdate(items, set, { rot, fit, scale: 1, oy: 0, cx: set.stripW / 2, ...fillBase(set.stripW, set.h, stripAspect(im, rot), fit) });
+}

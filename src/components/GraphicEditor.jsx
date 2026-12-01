@@ -2,7 +2,7 @@ import React, { useState, useEffect, useRef, useCallback } from 'react';
 import styles from './GraphicEditor.module.css';
 import {
   ingestFile, ingestPdfPage, registerImage, getImage, onImagesChanged,
-  opEnsureSet, opAssignImage, opUpdate, opRefit, opClearImage, faceKey, splitKey, GfxError, ALL_FACES, FACE_LABEL, baseFace,
+  opEnsureSet, opAssignImage, opUpdate, opRefit, opRotate, opClearImage, faceKey, splitKey, GfxError, ALL_FACES, FACE_LABEL, baseFace,
 } from '../three/graphics/index.js';
 
 const IN = 0.0254;
@@ -95,8 +95,13 @@ export default function GraphicEditor({ engRef, items, edit, msg, onSelectKey, o
     const x0 = (cw - set.stripW * k) / 2, y0 = top + ((ch - pad - top) - set.h * k) / 2;
     const mx = (s) => x0 + s * k, my = (y) => y0 + (set.top - y) * k;
     const g = set.g, w = g.bw * g.scale, h = g.bh * g.scale, cy = g.oy + set.bot + set.h / 2;
+    const drawImg = (x, y, w, h) => {                  // the image, turned by the set's quarter turns
+      const r = g.rot || 0; if (!r) { c.drawImage(img.canvas, x, y, w, h); return; }
+      c.save(); c.translate(x + w / 2, y + h / 2); c.rotate(r * Math.PI / 2);
+      c.drawImage(img.canvas, r % 2 ? -h / 2 : -w / 2, r % 2 ? -w / 2 : -h / 2, r % 2 ? h : w, r % 2 ? w : h); c.restore();
+    };
     const ir = img ? { x: mx(g.cx - w / 2), y: my(cy + h / 2), w: w * k, h: h * k } : null;
-    if (img) { c.globalAlpha = 0.28; c.drawImage(img.canvas, ir.x, ir.y, ir.w, ir.h); c.globalAlpha = 1; }
+    if (img) { c.globalAlpha = 0.28; drawImg(ir.x, ir.y, ir.w, ir.h); c.globalAlpha = 1; }
     set.keys.forEach((key, i) => {
       const geo = graph.geo.get(key), x = mx(set.s0.get(key)), y = my(geo.top), tw = geo.w * k, th = Math.max(geo.top - (!geo.down && geo.bot < 0.1 ? 0 : geo.bot), 0.05) * k;
       c.save(); c.beginPath(); c.rect(x, y, tw, th); c.clip();
@@ -104,7 +109,7 @@ export default function GraphicEditor({ engRef, items, edit, msg, onSelectKey, o
       if (!geo.hasFabric) {
         c.strokeStyle = 'rgba(154,91,0,.35)'; c.lineWidth = 1.2;
         for (let d = -th; d < tw + th; d += 9) { c.beginPath(); c.moveTo(x + d, y + th); c.lineTo(x + d + th, y); c.stroke(); }
-      } else if (img) c.drawImage(img.canvas, ir.x, ir.y, ir.w, ir.h);
+      } else if (img) drawImg(ir.x, ir.y, ir.w, ir.h);
       c.restore();
       c.strokeStyle = '#b9b2a2'; c.lineWidth = 1; c.strokeRect(x + 0.5, y + 0.5, tw - 1, th - 1);
       const bx = x + tw / 2, by = y + 15;
@@ -248,6 +253,9 @@ export default function GraphicEditor({ engRef, items, edit, msg, onSelectKey, o
                 <button type="button" aria-pressed={g.fit === 'fill'} onClick={() => onApply((prev) => opRefit(prev, set, 'fill'))}>Fill panels</button>
                 <button type="button" aria-pressed={g.fit === 'fit'} onClick={() => onApply((prev) => opRefit(prev, set, 'fit'))}>Fit inside</button>
               </div>
+            </div>
+            <div className={styles.row}><span>Rotation</span>
+              <button type="button" className={styles.btn} onClick={() => onApply((prev) => opRotate(prev, set))}>Rotate 90°{g.rot ? ` · now ${g.rot * 90}°` : ''}</button>
             </div>
             <div className={styles.sl}><label htmlFor="gfx-sc">Scale</label><input id="gfx-sc" type="range" min="20" max="400" step="1" value={Math.round(g.scale * 100)} onChange={(e) => { patch({ scale: clamp(+e.target.value / 100, 0.2, 4) }); }} onPointerUp={commit} onKeyUp={commit} /><output>{Math.round(g.scale * 100)}%</output></div>
             <div className={styles.sl}><label htmlFor="gfx-x">Left / right</label><input id="gfx-x" type="range" min="-160" max="160" step="0.1" value={ox.toFixed(1)} onChange={(e) => patch({ cx: set.stripW / 2 + +e.target.value * IN })} onPointerUp={commit} onKeyUp={commit} /><output>{ox.toFixed(1).replace(/\.0$/, '')} in</output></div>

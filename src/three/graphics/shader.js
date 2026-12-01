@@ -19,7 +19,7 @@ uniform sampler2D uGfx;
 uniform float uHas, uOpacity, uReveal, uStripW, uS0, uHalfW, uMid;
 uniform vec2 uCenter, uSize;
 uniform vec3 uN, uAxis, uCenterP, uUp;
-uniform float uVOff;`;
+uniform float uVOff, uRot;`;
 
 const FRAGMENT_BODY = `{
   vec3 gn = normalize(vGfxN);
@@ -33,7 +33,9 @@ const FRAGMENT_BODY = `{
   vec2 ins = step(vec2(0.0), gUv) * step(gUv, vec2(1.0));
   float wv = sx / uStripW;
   float k = clamp((uReveal * 1.3 - wv) / 0.3, 0.0, 1.0);
-  vec4 g = texture2D(uGfx, gUv);
+  vec2 d = gUv - 0.5;                                                               // quarter turns, clockwise: sample the image turned back
+  vec2 tUv = uRot < 0.5 ? gUv : uRot < 1.5 ? vec2(0.5 - d.y, 0.5 + d.x) : uRot < 2.5 ? vec2(0.5 - d.x, 0.5 - d.y) : vec2(0.5 + d.y, 0.5 - d.x);
+  vec4 g = texture2D(uGfx, tUv);
   float a = g.a * ins.x * ins.y * onFace * k * uOpacity * uHas;
   vec3 col = mix(diffuseColor.rgb, g.rgb, a);
   float sweep = smoothstep(0.0, 0.12, k) * (1.0 - smoothstep(0.12, 1.0, k)) * onFace * uHas;
@@ -47,11 +49,11 @@ export function patchMaterial(mat, meshToCont) {
     uGfx: { value: blankTex }, uHas: { value: 0 }, uOpacity: { value: 1 }, uReveal: { value: 1 }, uStripW: { value: 1 },
     uCenter: { value: new THREE.Vector2() }, uSize: { value: new THREE.Vector2(1, 1) },
     uS0: { value: 0 }, uHalfW: { value: 0.5 }, uMid: { value: -1e9 },
-    uUp: { value: new THREE.Vector3(0, 1, 0) }, uVOff: { value: 0 }, uN: { value: new THREE.Vector3(0, 0, 1) }, uAxis: { value: new THREE.Vector3(1, 0, 0) }, uCenterP: { value: new THREE.Vector3() },
+    uUp: { value: new THREE.Vector3(0, 1, 0) }, uVOff: { value: 0 }, uRot: { value: 0 }, uN: { value: new THREE.Vector3(0, 0, 1) }, uAxis: { value: new THREE.Vector3(1, 0, 0) }, uCenterP: { value: new THREE.Vector3() },
     uMeshToCont: { value: meshToCont },
   };
   matU.set(mat, u);
-  mat.customProgramCacheKey = () => 'moduluxe-panel-gfx4';
+  mat.customProgramCacheKey = () => 'moduluxe-panel-gfx5';
   mat.onBeforeCompile = (sh) => {
     Object.assign(sh.uniforms, u);
     sh.vertexShader = sh.vertexShader
