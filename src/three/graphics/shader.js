@@ -18,7 +18,8 @@ varying vec3 vGfxN;
 uniform sampler2D uGfx;
 uniform float uHas, uOpacity, uReveal, uStripW, uS0, uHalfW, uMid;
 uniform vec2 uCenter, uSize;
-uniform vec3 uN, uAxis, uCenterP;`;
+uniform vec3 uN, uAxis, uCenterP, uUp;
+uniform float uVOff;`;
 
 const FRAGMENT_BODY = `{
   vec3 gn = normalize(vGfxN);
@@ -28,7 +29,7 @@ const FRAGMENT_BODY = `{
   float isCap = step(0.7, abs(dot(gn, uAxis))) * step(0.0, dot(vGfxPos, uN) - uMid);
   onFace = max(onFace, isCap);
   float sx = uS0 + uHalfW + mix(along, clamp(along, -uHalfW + 0.0005, uHalfW - 0.0005), isCap);
-  vec2 gUv = (vec2(sx, vGfxPos.y) - uCenter) / uSize + 0.5;
+  vec2 gUv = (vec2(sx, dot(vGfxPos, uUp) + uVOff) - uCenter) / uSize + 0.5;     // world height on walls, world position along the face's up on a canopy
   vec2 ins = step(vec2(0.0), gUv) * step(gUv, vec2(1.0));
   float wv = sx / uStripW;
   float k = clamp((uReveal * 1.3 - wv) / 0.3, 0.0, 1.0);
@@ -46,11 +47,11 @@ export function patchMaterial(mat, meshToCont) {
     uGfx: { value: blankTex }, uHas: { value: 0 }, uOpacity: { value: 1 }, uReveal: { value: 1 }, uStripW: { value: 1 },
     uCenter: { value: new THREE.Vector2() }, uSize: { value: new THREE.Vector2(1, 1) },
     uS0: { value: 0 }, uHalfW: { value: 0.5 }, uMid: { value: -1e9 },
-    uN: { value: new THREE.Vector3(0, 0, 1) }, uAxis: { value: new THREE.Vector3(1, 0, 0) }, uCenterP: { value: new THREE.Vector3() },
+    uUp: { value: new THREE.Vector3(0, 1, 0) }, uVOff: { value: 0 }, uN: { value: new THREE.Vector3(0, 0, 1) }, uAxis: { value: new THREE.Vector3(1, 0, 0) }, uCenterP: { value: new THREE.Vector3() },
     uMeshToCont: { value: meshToCont },
   };
   matU.set(mat, u);
-  mat.customProgramCacheKey = () => 'moduluxe-panel-gfx3';
+  mat.customProgramCacheKey = () => 'moduluxe-panel-gfx4';
   mat.onBeforeCompile = (sh) => {
     Object.assign(sh.uniforms, u);
     sh.vertexShader = sh.vertexShader

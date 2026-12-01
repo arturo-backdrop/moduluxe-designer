@@ -1680,6 +1680,8 @@ export default function Viewport({ config, floorSize, sceneItems, onSceneItemsCh
         gfxSubs.forEach(fn => fn(gfxGraph));
       }
       tickGraphics(itemGroup, now);
+      const editGeo = gfxEditRef.current && gfxGraph ? gfxGraph.geo.get(gfxEditRef.current.key) : null;
+      controls.maxPolarAngle = editGeo && editGeo.down ? 2.4 : Math.PI / 2 - 0.03;   // under a canopy the camera has to look up at it
       if (gfxEditRef.current) gfxPlaceBadges();
     }
     function gfxFaceFacingCamera(uid) {
@@ -1730,8 +1732,11 @@ export default function Viewport({ config, floorSize, sceneItems, onSceneItemsCh
       for (const b of gfxBadgeEls) {
         const g = gfxGraph.geo.get(b.key);
         if (!g) { b.el.style.display = 'none'; continue; }
-        const c = gfxFaceCenter(g); c.y = g.top + 0.12;
-        if (hasFaceAbove(gfxGraph, b.key)) c.y = (g.bot + g.top) / 2;   // something sits on top of this face (a header on a panel): its badge goes mid-height
+        const c = gfxFaceCenter(g);
+        if (!g.down) {                                                  // a canopy's badge stays on its own underside
+          c.y = g.top + 0.12;
+          if (hasFaceAbove(gfxGraph, b.key)) c.y = (g.bot + g.top) / 2;   // something sits on top of this face (a header on a panel): its badge goes mid-height
+        }
         const facing = g.n.dot(camera.position.clone().sub(c)) > 0;
         v.copy(c).project(camera);
         const hide = !facing || v.z > 1;
@@ -1745,6 +1750,27 @@ export default function Viewport({ config, floorSize, sceneItems, onSceneItemsCh
       const graph = gfxGraph || (gfxGraph = buildGraph(itemGroup, itemsRef.current));
       const set = graph.setOfKey.get(key), g0 = graph.geo.get(key);
       if (!g0) return;
+      if (g0.down) {                                                    // a canopy: look up at its underside from where the camera already is
+        const ks = set ? set.keys : [key], bx = new THREE.Box3();
+        ks.forEach(k => { const g = graph.geo.get(k); bx.expandByPoint(g.L); bx.expandByPoint(g.R); });
+        const tgt = bx.getCenter(new THREE.Vector3());
+        const sw = set ? set.stripW : g0.w, sh = set ? set.h : 1;
+        const tv = Math.tan(THREE.MathUtils.degToRad(camera.fov) / 2), th = tv * Math.max(camera.aspect, 0.5);
+        const dist = Math.min(Math.max(Math.max(sh / (2 * tv), sw / (2 * th)) * 1.2 + 0.6, 3), 20);
+        const side = camera.position.clone().sub(tgt); side.y = 0;
+        if (side.length() < 0.3) side.copy(g0.u).multiplyScalar(-1);   // away from the wall it hangs from
+        side.normalize();
+        const endPos = tgt.clone().addScaledVector(side, dist); endPos.y = 1.0;
+        const sp = camera.position.clone(), st = controls.target.clone(), t0 = performance.now();
+        gfxFocusAnim = t0;
+        (function tick() {
+          if (gfxFocusAnim !== t0) return;
+          const t = Math.min((performance.now() - t0) / 650, 1), e = t < 0.5 ? 4 * t * t * t : 1 - Math.pow(-2 * t + 2, 3) / 2;
+          camera.position.lerpVectors(sp, endPos, e); controls.target.lerpVectors(st, tgt, e); controls.update();
+          if (t < 1) requestAnimationFrame(tick);
+        })();
+        return;
+      }
       const keys = set ? set.keys : [key], box = new THREE.Box3();
       keys.forEach(k => { const g = graph.geo.get(k); box.expandByPoint(g.L); box.expandByPoint(g.R); });
       const hTop = Math.max(...keys.map(k => graph.geo.get(k).top), g0.top);
@@ -1792,7 +1818,7 @@ export default function Viewport({ config, floorSize, sceneItems, onSceneItemsCh
       }
       return null;
     }
-    const gfxStripPt = (set, key, p) => { const g = gfxGraph.geo.get(key); return { s: set.s0.get(key) + p.clone().sub(g.L).dot(g.r), y: p.y }; };
+    const gfxStripPt = (set, key, p) => { const g = gfxGraph.geo.get(key); return { s: set.s0.get(key) + p.clone().sub(g.L).dot(g.r), y: p.dot(g.u) }; };
     function gfxPointerDown(e) {
       if (e.button !== 0) return;
       const edit = gfxEditRef.current, hit = gfxPick(e);

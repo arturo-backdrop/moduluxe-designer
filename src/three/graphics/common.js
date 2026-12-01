@@ -9,15 +9,21 @@ export const MAX_FILE = 40 * 1024 * 1024;                          // largest fi
 // The four directions. A wall made of several flat panels gets one face per panel ('left', 'left2', 'left3'…),
 // so a face id is a direction plus an optional number; `baseFace` gives the direction back.
 export const FACES = ['front', 'back', 'left', 'right'];
-export const FACE_LABEL = { front: 'Front', back: 'Back', left: 'Left side', right: 'Right side' };
+export const FACE_LABEL = { front: 'Front', back: 'Back', left: 'Left side', right: 'Right side', down: 'Underside' };
+/** The faces the editor can offer. `down` is a horizontal face (canopies): it is not one of the four wall directions in FACES. */
+export const ALL_FACES = [...FACES, 'down'];
 export const baseFace = (face) => face.replace(/\d+$/, '');
 export const isSide = (face) => { const b = baseFace(face); return b === 'left' || b === 'right'; };
-/** Outward normal `n` and left-to-right direction `r` (seen from outside) of each direction, in container space. */
+/**
+ * Outward normal `n`, left-to-right direction `r` and the direction `up` of the image (seen from outside), in container space.
+ * Walls read upwards; the underside of a canopy reads towards the wall it hangs from (local -z), as seen by someone standing in the booth.
+ */
 export const FACE_DEF = {
-  front: { n: [0, 0, 1], r: [1, 0, 0] },
-  back: { n: [0, 0, -1], r: [-1, 0, 0] },
-  right: { n: [1, 0, 0], r: [0, 0, -1] },
-  left: { n: [-1, 0, 0], r: [0, 0, 1] },
+  front: { n: [0, 0, 1], r: [1, 0, 0], up: [0, 1, 0] },
+  back: { n: [0, 0, -1], r: [-1, 0, 0], up: [0, 1, 0] },
+  right: { n: [1, 0, 0], r: [0, 0, -1], up: [0, 1, 0] },
+  left: { n: [-1, 0, 0], r: [0, 0, 1], up: [0, 1, 0] },
+  down: { n: [0, -1, 0], r: [-1, 0, 0], up: [0, 0, -1] },
 };
 
 /** A face of one scene item, e.g. `storage_1|left2`. */
@@ -32,6 +38,7 @@ export const NOSNAP = /^header_/;                                      // flat m
 // Counters: the snaps sit on the ends of the top slab, which overhangs the body by ~11 cm, so the fabric is not snap to snap.
 // Their faces start and end where the fabric does (the Counter Connector fills the gap between two bodies, the Corner's
 // fabric meets the next body exactly), which keeps a graphic continuous across a run of counters.
+export const HORIZONTAL = /^(full|half)_panel_canopy$/;                // a horizontal slab: its one face is the underside (`down`)
 export const ON_FABRIC = /^(counter_|corner_connector)/;
 /** Deep counters keep all their fabric in one box: only these outer directions are carved out of it as faces. */
 export const CARVE = { counter_small: ['front', 'left', 'right', 'back'], counter_medium: ['front', 'left', 'right', 'back'], counter_connector: ['front'], corner_connector: ['front', 'right'] };

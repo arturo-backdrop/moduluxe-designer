@@ -7,10 +7,10 @@
 //   (x for front/back, z for sides); plane: x of a side wall; zc: z of a front/back face.
 // `faceGeo` then turns a face into world coordinates for the editor.
 import * as THREE from 'three';
-import { FACES, FACE_DEF, PAINT_MAT, SIDED, NOSNAP, ON_FABRIC, CARVE, MAX_SLAB, MIN_FACE, baseFace, isSide } from './common.js';
+import { FACES, FACE_DEF, PAINT_MAT, SIDED, NOSNAP, ON_FABRIC, CARVE, HORIZONTAL, MAX_SLAB, MIN_FACE, baseFace, isSide } from './common.js';
 import { matU, matCenter, patchMaterial } from './shader.js';
 
-const emptyFace = () => ({ mats: [], meshes: [], top: 0, bot: Infinity, lo: Infinity, hi: -Infinity, plane: 0, zc: 0 });
+const emptyFace = () => ({ mats: [], meshes: [], top: 0, bot: Infinity, lo: Infinity, hi: -Infinity, plane: 0, zc: 0, vlo: Infinity, vhi: -Infinity, yc: 0 });   // vlo/vhi/yc: depth and height of a horizontal face
 const DEPTH = { back: 0.1 };      // how far behind the outermost fabric a face may reach: the door of a counter swings out ajar
 const SIDE_REACH = 0.03;       // a side wall cannot reach past the module's front/back planes by more than this
 
@@ -99,8 +99,9 @@ const isSliver = (face, box) => isSide(face) && box.max.z - box.min.z < MIN_FACE
  * Sort every fabric piece of the model into its face.
  * @returns the faces, front and back always present
  */
-function collectFaces(container, meshes, { sided, zFront, zBack, only }) {
+function collectFaces(container, meshes, { sided, zFront, zBack, only, horizontal }) {
   const faces = Object.fromEntries(FACES.map((f) => [f, emptyFace()]));
+  if (horizontal) faces.down = emptyFace();
 
   // the middle of the fabric, to tell the outside of a shell from its lining
   const union = new THREE.Box3();
@@ -128,10 +129,20 @@ function collectFaces(container, meshes, { sided, zFront, zBack, only }) {
     }
   };
 
+  const isBackPanel = (m) => { for (let o = m; o && o !== container; o = o.parent) if (/back_panel/i.test(o.name)) return true; return false; };
   for (const m of meshes) {
     m.geometry.computeBoundingBox();
     const mc = toCont(m, container), box = m.geometry.boundingBox.clone().applyMatrix4(mc);
     for (const mat of paintMaterialsOf(m)) {
+      if (horizontal) {                                                                                           // a canopy: only the fabric under it is a face (the back panel is the top)
+        if (isBackPanel(m)) continue;
+        if (!matU.has(mat)) patchMaterial(mat, mc.clone());
+        matCenter.set(mat, box.getCenter(new THREE.Vector3()));
+        const F = faces.down; F.mats.push(mat); F.meshes.push(m);
+        F.lo = Math.min(F.lo, box.min.x); F.hi = Math.max(F.hi, box.max.x); F.vlo = Math.min(F.vlo, box.min.z); F.vhi = Math.max(F.vhi, box.max.z);
+        F.yc = (box.min.y + box.max.y) / 2; F.top = box.max.y; F.bot = box.min.y;
+        continue;
+      }
       const carved = m.userData.gfxFace;
       if (carved) { if (!isSliver(carved, box)) put(carved, m, mat, mc, box); continue; }                         // carved out of a shell earlier
       if (!only && box.max.z - box.min.z <= MAX_SLAB) { put((box.min.z + box.max.z) / 2 >= 0 ? 'front' : 'back', m, mat, mc, box); continue; }   // flat panel
@@ -157,7 +168,7 @@ function aimShaders(faces, { noSnap, lm, rm }) {
     const d = FACE_DEF[baseFace(face)];
     for (const mat of F.mats) {
       const u = matU.get(mat); if (!u) continue;
-      u.uN.value.set(d.n[0], d.n[1], d.n[2]); u.uAxis.value.set(d.r[0], d.r[1], d.r[2]);
+      u.uN.value.set(d.n[0], d.n[1], d.n[2]); u.uAxis.value.set(d.r[0], d.r[1], d.r[2]); u.uUp.value.set(d.up[0], d.up[1], d.up[2]);
       const wc = matCenter.get(mat); if (wc) u.uMid.value = wc.x * d.n[0] + wc.y * d.n[1] + wc.z * d.n[2];
       if (isSide(face)) { u.uCenterP.value.set(F.plane, 0, (F.lo + F.hi) / 2); u.uHalfW.value = Math.max((F.hi - F.lo) / 2, 0.001); }
       else if (noSnap) { u.uCenterP.value.set((F.lo + F.hi) / 2, 0, 0); u.uHalfW.value = Math.max((F.hi - F.lo) / 2, 0.001); }
@@ -175,8 +186,8 @@ export function ensurePanel(container) {
   const modelId = container.userData.modelId || '';
   const snaps = container.userData.snapPoints || [];
   const lm = snaps.find((p) => p.name.startsWith('snap_LM')), rm = snaps.find((p) => p.name.startsWith('snap_RM'));
-  const onFabric = ON_FABRIC.test(modelId), noSnap = !lm || !rm || onFabric;     // no usable snaps: the ends of the fabric stand in
-  if (noSnap && !NOSNAP.test(modelId) && !onFabric) return null;
+  const horizontal = HORIZONTAL.test(modelId), onFabric = ON_FABRIC.test(modelId), noSnap = !lm || !rm || onFabric || horizontal;     // no usable snaps: the ends of the fabric stand in
+  if (noSnap && !NOSNAP.test(modelId) && !onFabric && !horizontal) return null;
   container.updateMatrixWorld(true);
 
   const only = CARVE[modelId], sided = SIDED.test(modelId) || !!only;
@@ -186,11 +197,11 @@ export function ensurePanel(container) {
     if (paintMaterialsOf(m).length) meshes.push(m);
   });
   const zs = snaps.filter((q) => /^snap_[LR]M/.test(q.name)).map((q) => q.z);
-  const faces = collectFaces(container, meshes, { sided, zFront: zs.length && !onFabric ? Math.max(...zs) : Infinity, zBack: zs.length && !onFabric ? Math.min(...zs) : -Infinity, only });
+  const faces = collectFaces(container, meshes, { sided, zFront: zs.length && !onFabric ? Math.max(...zs) : Infinity, zBack: zs.length && !onFabric ? Math.min(...zs) : -Infinity, only, horizontal });
   aimShaders(faces, { noSnap, lm, rm });
 
   container.userData.gfxFaces = faces;
-  container.userData.gfxEligible = sided ? Object.values(faces).some((F) => F.mats.length > 0) : faces.front.mats.length > 0;
+  container.userData.gfxEligible = horizontal ? faces.down.mats.length > 0 : sided ? Object.values(faces).some((F) => F.mats.length > 0) : faces.front.mats.length > 0;
   return container.userData.gfxEligible ? faces : null;
 }
 export const isGraphicPanel = (container) => !!container?.userData.gfxEligible;
@@ -220,10 +231,16 @@ export function faceGeo(container, faceId) {
   if (!lm || !rm || ON_FABRIC.test(container.userData.modelId || '')) { lm = { x: F.lo, z: F.zc }; rm = { x: F.hi, z: F.zc }; }          // no snaps (headers): the ends of the fabric stand in
   const ry = container.rotation.y, c = Math.cos(ry), s = Math.sin(ry);
   const world = (x, z) => new THREE.Vector3(container.position.x + x * c + z * s, 0, container.position.z - x * s + z * c);
-  const turn = (v) => new THREE.Vector3(v[0] * c + v[2] * s, 0, -v[0] * s + v[2] * c);
+  const turn = (v) => new THREE.Vector3(v[0] * c + v[2] * s, v[1], -v[0] * s + v[2] * c);      // the piece only turns about the vertical
 
-  let L, R, w;
-  if (direction === 'front') { L = world(lm.x, lm.z); R = world(rm.x, rm.z); w = Math.abs(rm.x - lm.x); }
+  const upW = turn(FACE_DEF[direction].up), vOff = container.position.x * upW.x + container.position.z * upW.z;   // world height (walls) or world position along `up` (canopy)
+  let L, R, w, top = F.top, bot = Math.min(F.bot, F.top);
+  if (direction === 'down') {
+    // a horizontal face reads along its local -z (towards the wall it hangs from): its "height" runs along that axis
+    const zc = (F.vlo + F.vhi) / 2;
+    L = world(F.hi, zc); R = world(F.lo, zc); L.y = R.y = container.position.y + F.yc; w = F.hi - F.lo;
+    top = vOff - F.vlo; bot = vOff - F.vhi;
+  } else if (direction === 'front') { L = world(lm.x, lm.z); R = world(rm.x, rm.z); w = Math.abs(rm.x - lm.x); }
   else if (direction === 'back') { L = world(rm.x, rm.z); R = world(lm.x, lm.z); w = Math.abs(rm.x - lm.x); }
   else if (direction === 'right') { L = world(F.plane, F.hi); R = world(F.plane, F.lo); w = F.hi - F.lo; }
   else { L = world(F.plane, F.lo); R = world(F.plane, F.hi); w = F.hi - F.lo; }
@@ -231,5 +248,5 @@ export function faceGeo(container, faceId) {
   const hasFabric = F.meshes.some((m) => { for (let o = m; o; o = o.parent) if (o.visible === false) return false; return true; });
   // with no fabric on this side: can the user switch it on (back panel toggle), or does the model simply not have it (door leaf)?
   const canTurnOn = direction === 'back' && (container.userData.toggleMeshes || []).some((t) => /back_panel/i.test(t.name));
-  return { L, R, r: turn(FACE_DEF[direction].r), n: turn(FACE_DEF[direction].n), w, top: F.top, bot: Math.min(F.bot, F.top), hasFabric, canTurnOn };
+  return { L, R, r: turn(FACE_DEF[direction].r), n: turn(FACE_DEF[direction].n), w, top, bot, hasFabric, canTurnOn, down: direction === 'down', u: upW, vOff: direction === 'down' ? vOff : 0 };
 }

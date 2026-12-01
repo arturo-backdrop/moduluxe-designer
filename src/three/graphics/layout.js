@@ -94,8 +94,9 @@ export function layout(keys, geo) {
     if (prev) { const pv = geo.get(prev); if (pv.r.dot(f.r) > 0.99) s += Math.max(0, f.L.clone().sub(pv.R).dot(pv.r)); }   // a gap between flat neighbours
     s0.set(k, s); s += f.w; prev = k;
   }
-  const top = Math.max(...chain.map((k) => geo.get(k).top), 0.1);
+  const flat = chain.some((k) => geo.get(k).down);                  // a horizontal face (canopy) has no floor: its "height" is a position along its depth
+  const tops = chain.map((k) => geo.get(k).top), top = flat ? Math.max(...tops) : Math.max(...tops, 0.1);
   const lowest = Math.min(...chain.map((k) => geo.get(k).bot));
-  const bot = lowest < 0.1 ? 0 : Math.min(lowest, top - 0.1);       // panels start at the floor; a lone header only covers its own height
+  const bot = !flat && lowest < 0.1 ? 0 : Math.min(lowest, top - 0.1);       // panels start at the floor; a lone header only covers its own height
   return { chain, s0, par, stripW: Math.max(s, 0.01), top, bot, h: top - bot };
 }

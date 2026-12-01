@@ -57,6 +57,7 @@ export function applyGraph(itemGroup, items, graph) {
         if (!set || !im || !g.geo.get(key).hasFabric) { u.uHas.value = 0; u.uGfx.value = blankTex; reveals.delete(mat); continue; }
         const prevTex = u.uGfx.value;
         u.uHas.value = 1; u.uGfx.value = im.tex; u.uS0.value = set.s0.get(key); u.uStripW.value = set.stripW;
+        u.uVOff.value = g.geo.get(key).vOff;
         u.uCenter.value.set(gx.cx, gx.oy + set.bot + set.h / 2); u.uSize.value.set(gx.bw * gx.scale, gx.bh * gx.scale);
         if (prevTex !== im.tex) { u.uReveal.value = 0; reveals.set(mat, { t0: now }); }
       }

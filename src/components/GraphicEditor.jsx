@@ -2,7 +2,7 @@ import React, { useState, useEffect, useRef, useCallback } from 'react';
 import styles from './GraphicEditor.module.css';
 import {
   ingestFile, ingestPdfPage, registerImage, getImage, onImagesChanged,
-  opEnsureSet, opAssignImage, opUpdate, opRefit, opClearImage, faceKey, splitKey, GfxError, FACES, FACE_LABEL, baseFace,
+  opEnsureSet, opAssignImage, opUpdate, opRefit, opClearImage, faceKey, splitKey, GfxError, ALL_FACES, FACE_LABEL, baseFace,
 } from '../three/graphics/index.js';
 
 const IN = 0.0254;
@@ -31,7 +31,7 @@ export default function GraphicEditor({ engRef, items, edit, msg, onSelectKey, o
   const set = graph.setOfKey.get(edit.key) || null;
   const img = set && set.g.img ? getImage(set.g.img) : null;
   const present = [...graph.geo.keys()].map(splitKey).filter((q) => q.uid === uid).map((q) => q.face);
-  const faceList = FACES.filter((b) => present.some((f) => baseFace(f) === b));     // one tab per direction; a wall of several panels is picked on the 3D badges
+  const faceList = ALL_FACES.filter((b) => present.some((f) => baseFace(f) === b));     // one tab per direction; a wall of several panels is picked on the 3D badges
   const hasOther = faceList.length > 1;
 
   // an undo can remove the empty set we were editing: make it again
@@ -98,7 +98,7 @@ export default function GraphicEditor({ engRef, items, edit, msg, onSelectKey, o
     const ir = img ? { x: mx(g.cx - w / 2), y: my(cy + h / 2), w: w * k, h: h * k } : null;
     if (img) { c.globalAlpha = 0.28; c.drawImage(img.canvas, ir.x, ir.y, ir.w, ir.h); c.globalAlpha = 1; }
     set.keys.forEach((key, i) => {
-      const geo = graph.geo.get(key), x = mx(set.s0.get(key)), y = my(geo.top), tw = geo.w * k, th = Math.max(geo.top - (geo.bot < 0.1 ? 0 : geo.bot), 0.05) * k;
+      const geo = graph.geo.get(key), x = mx(set.s0.get(key)), y = my(geo.top), tw = geo.w * k, th = Math.max(geo.top - (!geo.down && geo.bot < 0.1 ? 0 : geo.bot), 0.05) * k;
       c.save(); c.beginPath(); c.rect(x, y, tw, th); c.clip();
       c.fillStyle = '#fbfaf7'; c.fillRect(x, y, tw, th);
       if (!geo.hasFabric) {
