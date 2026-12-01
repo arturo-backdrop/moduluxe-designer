@@ -34,7 +34,7 @@ export const NOSNAP = /^header_/;                                      // flat m
 // fabric meets the next body exactly), which keeps a graphic continuous across a run of counters.
 export const ON_FABRIC = /^(counter_|corner_connector)/;
 /** Deep counters keep all their fabric in one box: only these outer directions are carved out of it as faces. */
-export const CARVE = { counter_small: ['front'], counter_medium: ['front'], corner_connector: ['front', 'right'] };
+export const CARVE = { counter_small: ['front', 'left', 'right'], counter_medium: ['front', 'left', 'right'], corner_connector: ['front', 'right'] };
 
 // ── tolerances (metres) ──────────────────────────────────
 export const MIN_FACE = 0.1;       // a piece of side wall narrower than this is an edge (a door leaf's), not a panel

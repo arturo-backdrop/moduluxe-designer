@@ -37,14 +37,20 @@ function splitShell(m, container, mc, center, only) {
     n.normalize();
     cen.copy(A).add(B).add(C).multiplyScalar(1 / 3);
     maxArea = Math.max(maxArea, area);
-    let face = null;
+    let face = null, off0 = 0;
     for (const f of FACES) { const d = FACE_DEF[f].n; if (n.x * d[0] + n.y * d[1] + n.z * d[2] > 0.7) face = f; }
     if (face && only && !only.includes(face)) face = null;     // a direction this model does not offer as a face
     if (face) {
       const d = FACE_DEF[face].n, off = (cen.x - center.x) * d[0] + (cen.z - center.z) * d[2];
       if (off <= 0) face = null;                 // faces inwards (the lining of the shell)
+      else off0 = off;
     }
-    tris.push({ t, area, face });
+    tris.push({ t, area, face, off: off0 });
+  }
+  if (only) {                                    // a counter has small pieces inside its body that face the same way: keep the outermost ones only
+    const outer = {};
+    for (const tr of tris) if (tr.face) outer[tr.face] = Math.max(outer[tr.face] ?? -Infinity, tr.off);
+    for (const tr of tris) if (tr.face && tr.off < outer[tr.face] - 0.01) tr.face = null;
   }
   const take = new Map();                        // direction -> triangles (tiny ones are trim, not fabric)
   for (const tr of tris) {
