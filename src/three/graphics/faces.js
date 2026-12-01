@@ -7,7 +7,7 @@
 //   (x for front/back, z for sides); plane: x of a side wall; zc: z of a front/back face.
 // `faceGeo` then turns a face into world coordinates for the editor.
 import * as THREE from 'three';
-import { FACES, FACE_DEF, PAINT_MAT, SIDED, NOSNAP, MAX_SLAB, MIN_FACE, baseFace, isSide } from './common.js';
+import { FACES, FACE_DEF, PAINT_MAT, SIDED, NOSNAP, ON_FABRIC, CARVE, MAX_SLAB, MIN_FACE, baseFace, isSide } from './common.js';
 import { matU, matCenter, patchMaterial } from './shader.js';
 
 const emptyFace = () => ({ mats: [], meshes: [], top: 0, bot: Infinity, lo: Infinity, hi: -Infinity, plane: 0, zc: 0 });
@@ -22,7 +22,7 @@ export const toCont = (mesh, container) => {
 
 // ── closets: carve the outer faces out of one deep mesh ──
 /** Closets: carve the OUTER faces (back, sides, door) out of a deep fabric mesh into one small mesh per direction. */
-function splitShell(m, container, mc, center) {
+function splitShell(m, container, mc, center, only) {
   const g = m.geometry, pos = g.attributes.position, idx = g.index, nTri = (idx ? idx.count : pos.count) / 3;
   if (nTri < 1 || nTri > 5000) return [];
   const vi = (t, k) => (idx ? idx.getX(t * 3 + k) : t * 3 + k);
@@ -39,6 +39,7 @@ function splitShell(m, container, mc, center) {
     maxArea = Math.max(maxArea, area);
     let face = null;
     for (const f of FACES) { const d = FACE_DEF[f].n; if (n.x * d[0] + n.y * d[1] + n.z * d[2] > 0.7) face = f; }
+    if (face && only && !only.includes(face)) face = null;     // a direction this model does not offer as a face
     if (face) {
       const d = FACE_DEF[face].n, off = (cen.x - center.x) * d[0] + (cen.z - center.z) * d[2];
       if (off <= 0) face = null;                 // faces inwards (the lining of the shell)
@@ -91,7 +92,7 @@ const isSliver = (face, box) => isSide(face) && box.max.z - box.min.z < MIN_FACE
  * Sort every fabric piece of the model into its face.
  * @returns the faces, front and back always present
  */
-function collectFaces(container, meshes, { sided, zFront, zBack }) {
+function collectFaces(container, meshes, { sided, zFront, zBack, only }) {
   const faces = Object.fromEntries(FACES.map((f) => [f, emptyFace()]));
 
   // the middle of the fabric, to tell the outside of a shell from its lining
@@ -133,7 +134,7 @@ function collectFaces(container, meshes, { sided, zFront, zBack }) {
         continue;
       }
       if (Array.isArray(m.material)) continue;
-      for (const sm of splitShell(m, container, mc, center)) {                                                   // a deep shell: carve its outer faces
+      for (const sm of splitShell(m, container, mc, center, only)) {                                                   // a deep shell: carve its outer faces
         sm.geometry.computeBoundingBox();
         const smc = toCont(sm, container), sb = sm.geometry.boundingBox.clone().applyMatrix4(smc);
         if (!isSliver(sm.userData.gfxFace, sb)) put(sm.userData.gfxFace, sm, sm.material, smc, sb);
@@ -167,18 +168,18 @@ export function ensurePanel(container) {
   const modelId = container.userData.modelId || '';
   const snaps = container.userData.snapPoints || [];
   const lm = snaps.find((p) => p.name.startsWith('snap_LM')), rm = snaps.find((p) => p.name.startsWith('snap_RM'));
-  const noSnap = !lm || !rm;
-  if (noSnap && !NOSNAP.test(modelId)) return null;
+  const onFabric = ON_FABRIC.test(modelId), noSnap = !lm || !rm || onFabric;     // no usable snaps: the ends of the fabric stand in
+  if (noSnap && !NOSNAP.test(modelId) && !onFabric) return null;
   container.updateMatrixWorld(true);
 
-  const sided = SIDED.test(modelId);
+  const only = CARVE[modelId], sided = SIDED.test(modelId) || !!only;
   const meshes = [];
   container.traverse((m) => {
     if (!m.isMesh || m.userData.isMeta || !m.geometry || m.userData.gfxRest) return;
     if (paintMaterialsOf(m).length) meshes.push(m);
   });
   const zs = snaps.filter((q) => /^snap_[LR]M/.test(q.name)).map((q) => q.z);
-  const faces = collectFaces(container, meshes, { sided, zFront: zs.length ? Math.max(...zs) : Infinity, zBack: zs.length ? Math.min(...zs) : -Infinity });
+  const faces = collectFaces(container, meshes, { sided, zFront: zs.length && !onFabric ? Math.max(...zs) : Infinity, zBack: zs.length && !onFabric ? Math.min(...zs) : -Infinity, only });
   aimShaders(faces, { noSnap, lm, rm });
 
   container.userData.gfxFaces = faces;
@@ -209,7 +210,7 @@ function snapPair(container, direction) {
 export function faceGeo(container, faceId) {
   const F = container.userData.gfxFaces[faceId], direction = baseFace(faceId);
   let { lm, rm } = snapPair(container, direction);
-  if (!lm || !rm) { lm = { x: F.lo, z: F.zc }; rm = { x: F.hi, z: F.zc }; }          // no snaps (headers): the ends of the fabric stand in
+  if (!lm || !rm || ON_FABRIC.test(container.userData.modelId || '')) { lm = { x: F.lo, z: F.zc }; rm = { x: F.hi, z: F.zc }; }          // no snaps (headers): the ends of the fabric stand in
   const ry = container.rotation.y, c = Math.cos(ry), s = Math.sin(ry);
   const world = (x, z) => new THREE.Vector3(container.position.x + x * c + z * s, 0, container.position.z - x * s + z * c);
   const turn = (v) => new THREE.Vector3(v[0] * c + v[2] * s, 0, -v[0] * s + v[2] * c);

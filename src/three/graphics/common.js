@@ -29,6 +29,12 @@ export const newId = (prefix) => `${prefix}_${Date.now().toString(36)}${Math.ran
 // ── which models can carry graphics ──────────────────────
 export const SIDED = /^(storage_|header_(full|half|double)_panels)/;   // side walls and a deep shell (closets, 4-face headers) can carry graphics too
 export const NOSNAP = /^header_/;                                      // flat models without snap_LM/RM: the ends of the fabric stand in for them
+// Counters: the snaps sit on the ends of the top slab, which overhangs the body by ~11 cm, so the fabric is not snap to snap.
+// Their faces start and end where the fabric does (the Counter Connector fills the gap between two bodies, the Corner's
+// fabric meets the next body exactly), which keeps a graphic continuous across a run of counters.
+export const ON_FABRIC = /^(counter_|corner_connector)/;
+/** Deep counters keep all their fabric in one box: only these outer directions are carved out of it as faces. */
+export const CARVE = { counter_small: ['front'], counter_medium: ['front'], corner_connector: ['front', 'right'] };
 
 // ── tolerances (metres) ──────────────────────────────────
 export const MIN_FACE = 0.1;       // a piece of side wall narrower than this is an edge (a door leaf's), not a panel

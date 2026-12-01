@@ -75,7 +75,7 @@ function AppMain() {
   const radialMenuWrapperRef = useRef(null);
   const viewportEngRef       = useRef(null);
   // handle for the headless regression tests (tests/), only when the page is opened with ?test
-  useEffect(() => { if (new URLSearchParams(location.search).has('test')) window.__moduluxe = { eng: () => viewportEngRef.current, gfx: gfxApi }; }, []);
+  useEffect(() => { if (new URLSearchParams(location.search).has('test')) window.__moduluxe = { eng: () => viewportEngRef.current, gfx: gfxApi, setItems: setSceneItems }; }, []);
   const [captureMode,    setCaptureMode]    = useState(false);
   const [overlapPrompt,  setOverlapPrompt]  = useState(null); // preset waiting for "place it on top?" answer
   const [hoverTooltip,  setHoverTooltip]   = useState(null); // {x,y} | null

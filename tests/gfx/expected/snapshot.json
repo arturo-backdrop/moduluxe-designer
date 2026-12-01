@@ -2,6 +2,18 @@
  "The Core": {
   "faces": [
    {
+    "k": "counter_medium_preset_3|front",
+    "m": "counter_medium",
+    "L": "0.264,0,1",
+    "R": "1.24,0,1",
+    "n": "0,0,1",
+    "w": 0.976,
+    "top": 0.959,
+    "bot": 0.001,
+    "fabric": true,
+    "above": false
+   },
+   {
     "k": "full_panel_preset_1|back",
     "m": "full_panel",
     "L": "0.528,0,-1.486",
@@ -99,6 +111,7 @@
    }
   ],
   "joins": [
+   "counter_medium_preset_3|front -> ",
    "full_panel_preset_1|back -> full_panel_preset_2|back storage_full_panels_preset_0|right",
    "full_panel_preset_1|front -> full_panel_preset_2|front storage_full_panels_preset_0|front",
    "full_panel_preset_2|back -> full_panel_preset_1|back",
@@ -481,6 +494,18 @@
  },
  "The Ultra": {
   "faces": [
+   {
+    "k": "counter_small_preset_29|front",
+    "m": "counter_small",
+    "L": "-0.244,0,0.923",
+    "R": "0.259,0,0.923",
+    "n": "0,0,1",
+    "w": 0.503,
+    "top": 0.959,
+    "bot": 0.001,
+    "fabric": true,
+    "above": false
+   },
    {
     "k": "door_half_panel_preset_30|front",
     "m": "door_half_panel",
@@ -1011,6 +1036,7 @@
    }
   ],
   "joins": [
+   "counter_small_preset_29|front -> ",
    "door_half_panel_preset_30|front -> full_panel_3_shelves_preset_17|front full_panel_preset_26|front header_half_panel_preset_23|front",
    "door_half_panel_preset_31|front -> full_panel_3_shelves_preset_6|front full_panel_preset_25|front header_half_panel_preset_14|front",
    "full_panel_3_shelves_preset_16|back -> full_panel_3_shelves_preset_17|back half_panel_preset_15|back",
@@ -1059,6 +1085,18 @@
  },
  "The Apex": {
   "faces": [
+   {
+    "k": "counter_small_preset_13|front",
+    "m": "counter_small",
+    "L": "-0.002,0,0.989",
+    "R": "0.502,0,0.989",
+    "n": "0,0,1",
+    "w": 0.503,
+    "top": 0.959,
+    "bot": 0.001,
+    "fabric": true,
+    "above": false
+   },
    {
     "k": "full_panel_3_shelves_preset_9|back",
     "m": "full_panel_3_shelves",
@@ -1325,6 +1363,7 @@
    }
   ],
   "joins": [
+   "counter_small_preset_13|front -> ",
    "full_panel_3_shelves_preset_9|back -> quarter_panel_preset_11|back quarter_panel_preset_8|back",
    "full_panel_3_shelves_preset_9|front -> header_full_panel_preset_12|front quarter_panel_preset_11|front quarter_panel_preset_8|front",
    "full_panel_preset_0|back -> full_panel_preset_5|back quarter_panel_preset_11|front quarter_panel_preset_1|back",
@@ -1351,6 +1390,18 @@
  },
  "The Peak": {
   "faces": [
+   {
+    "k": "counter_small_preset_6|front",
+    "m": "counter_small",
+    "L": "-0.198,0,0.75",
+    "R": "0.305,0,0.75",
+    "n": "0,0,1",
+    "w": 0.503,
+    "top": 0.959,
+    "bot": 0.001,
+    "fabric": true,
+    "above": false
+   },
    {
     "k": "full_panel_preset_0|back",
     "m": "full_panel",
@@ -1485,6 +1536,7 @@
    }
   ],
   "joins": [
+   "counter_small_preset_6|front -> ",
    "full_panel_preset_0|back -> full_panel_preset_1|back half_panel_half_height_preset_3|back",
    "full_panel_preset_0|front -> full_panel_preset_1|front half_panel_half_height_preset_3|front header_rectangle_preset_5|front",
    "full_panel_preset_1|back -> full_panel_preset_0|back full_panel_preset_2|back",
@@ -1858,6 +1910,18 @@
  "The Astra": {
   "faces": [
    {
+    "k": "counter_small_preset_3|front",
+    "m": "counter_small",
+    "L": "-0.996,0,1.155",
+    "R": "-0.493,0,1.155",
+    "n": "0,0,1",
+    "w": 0.503,
+    "top": 0.959,
+    "bot": 0.001,
+    "fabric": true,
+    "above": false
+   },
+   {
     "k": "full_panel_3_shelves_preset_4|back",
     "m": "full_panel_3_shelves",
     "L": "-0.55,0,-1.491",
@@ -2003,6 +2067,7 @@
    }
   ],
   "joins": [
+   "counter_small_preset_3|front -> ",
    "full_panel_3_shelves_preset_4|back -> full_panel_preset_0|back",
    "full_panel_3_shelves_preset_4|front -> full_panel_preset_0|front",
    "full_panel_preset_0|back -> full_panel_3_shelves_preset_4|back storage_full_panels_preset_1|left",
@@ -2220,6 +2285,78 @@
  },
  "The Bloom": {
   "faces": [
+   {
+    "k": "corner_connector_preset_40|front",
+    "m": "corner_connector",
+    "L": "-1.822,0,1.471",
+    "R": "-1.822,0,2.006",
+    "n": "-1,0,0",
+    "w": 0.535,
+    "top": 0.961,
+    "bot": 0.002,
+    "fabric": true,
+    "above": false
+   },
+   {
+    "k": "corner_connector_preset_40|right",
+    "m": "corner_connector",
+    "L": "-1.822,0,2.006",
+    "R": "-1.287,0,2.006",
+    "n": "0,0,1",
+    "w": 0.535,
+    "top": 0.961,
+    "bot": 0.002,
+    "fabric": true,
+    "above": false
+   },
+   {
+    "k": "counter_connector_preset_42|front",
+    "m": "counter_connector",
+    "L": "-0.813,0,2.005",
+    "R": "-0.574,0,2.005",
+    "n": "0,0,1",
+    "w": 0.239,
+    "top": 0.959,
+    "bot": 0.002,
+    "fabric": true,
+    "above": false
+   },
+   {
+    "k": "counter_medium_preset_41|front",
+    "m": "counter_medium",
+    "L": "-1.822,0,0.497",
+    "R": "-1.822,0,1.473",
+    "n": "-1,0,0",
+    "w": 0.976,
+    "top": 0.959,
+    "bot": 0.001,
+    "fabric": true,
+    "above": false
+   },
+   {
+    "k": "counter_small_preset_43|front",
+    "m": "counter_small",
+    "L": "-1.288,0,2.007",
+    "R": "-0.785,0,2.007",
+    "n": "0,0,1",
+    "w": 0.503,
+    "top": 0.959,
+    "bot": 0.001,
+    "fabric": true,
+    "above": false
+   },
+   {
+    "k": "counter_small_preset_44|front",
+    "m": "counter_small",
+    "L": "-0.579,0,2.007",
+    "R": "-0.076,0,2.007",
+    "n": "0,0,1",
+    "w": 0.503,
+    "top": 0.959,
+    "bot": 0.001,
+    "fabric": true,
+    "above": false
+   },
    {
     "k": "full_panel_3_shelves_preset_0|back",
     "m": "full_panel_3_shelves",
@@ -3086,6 +3223,12 @@
    }
   ],
   "joins": [
+   "corner_connector_preset_40|front -> corner_connector_preset_40|right counter_medium_preset_41|front",
+   "corner_connector_preset_40|right -> corner_connector_preset_40|front counter_small_preset_43|front",
+   "counter_connector_preset_42|front -> counter_small_preset_43|front counter_small_preset_44|front",
+   "counter_medium_preset_41|front -> corner_connector_preset_40|front",
+   "counter_small_preset_43|front -> corner_connector_preset_40|right counter_connector_preset_42|front",
+   "counter_small_preset_44|front -> counter_connector_preset_42|front",
    "full_panel_3_shelves_preset_0|back -> full_panel_3_shelves_preset_1|back quarter_panel_preset_30|back",
    "full_panel_3_shelves_preset_0|front -> full_panel_3_shelves_preset_1|front quarter_panel_preset_30|front",
    "full_panel_3_shelves_preset_1|back -> full_panel_3_shelves_preset_0|back storage_full_panels_preset_2|back",
@@ -3162,6 +3305,30 @@
  },
  "The Vault": {
   "faces": [
+   {
+    "k": "counter_medium_preset_16|front",
+    "m": "counter_medium",
+    "L": "-1.72,0,2.763",
+    "R": "-0.745,0,2.763",
+    "n": "0,0,1",
+    "w": 0.976,
+    "top": 0.959,
+    "bot": 0.001,
+    "fabric": true,
+    "above": false
+   },
+   {
+    "k": "counter_medium_preset_17|front",
+    "m": "counter_medium",
+    "L": "2.86,0,-0.687",
+    "R": "2.86,0,-1.662",
+    "n": "1,0,0",
+    "w": 0.976,
+    "top": 0.959,
+    "bot": 0.001,
+    "fabric": true,
+    "above": false
+   },
    {
     "k": "full_panel_preset_0|back",
     "m": "full_panel",
@@ -3548,6 +3715,8 @@
    }
   ],
   "joins": [
+   "counter_medium_preset_16|front -> ",
+   "counter_medium_preset_17|front -> ",
    "full_panel_preset_0|back -> full_panel_preset_1|back",
    "full_panel_preset_0|front -> full_panel_preset_1|front",
    "full_panel_preset_10|back -> shelves_module_m2_preset_9|back",
@@ -3584,6 +3753,18 @@
  },
  "The Alcove": {
   "faces": [
+   {
+    "k": "counter_small_preset_5|front",
+    "m": "counter_small",
+    "L": "-1.084,0,1.093",
+    "R": "-0.581,0,1.093",
+    "n": "0,0,1",
+    "w": 0.503,
+    "top": 0.959,
+    "bot": 0.001,
+    "fabric": true,
+    "above": false
+   },
    {
     "k": "full_panel_3_shelves_preset_9|back",
     "m": "full_panel_3_shelves",
@@ -3790,6 +3971,7 @@
    }
   ],
   "joins": [
+   "counter_small_preset_5|front -> ",
    "full_panel_3_shelves_preset_9|back -> shelves_left_preset_3|back storage_full_panels_preset_2|back",
    "full_panel_3_shelves_preset_9|front -> shelves_left_preset_3|front storage_full_panels_preset_2|left",
    "full_panel_preset_0|back -> multimedia_tv_preset_8|back quarter_panel_preset_6|back",
@@ -3811,6 +3993,42 @@
  },
  "The Phoenix": {
   "faces": [
+   {
+    "k": "counter_connector_preset_8|front",
+    "m": "counter_connector",
+    "L": "1.482,0,1.145",
+    "R": "1.721,0,1.145",
+    "n": "0,0,1",
+    "w": 0.239,
+    "top": 0.959,
+    "bot": 0.002,
+    "fabric": true,
+    "above": false
+   },
+   {
+    "k": "counter_medium_preset_6|front",
+    "m": "counter_medium",
+    "L": "0.512,0,1.152",
+    "R": "1.488,0,1.152",
+    "n": "0,0,1",
+    "w": 0.976,
+    "top": 0.959,
+    "bot": 0.001,
+    "fabric": true,
+    "above": false
+   },
+   {
+    "k": "counter_medium_preset_7|front",
+    "m": "counter_medium",
+    "L": "1.715,0,1.152",
+    "R": "2.691,0,1.152",
+    "n": "0,0,1",
+    "w": 0.976,
+    "top": 0.959,
+    "bot": 0.001,
+    "fabric": true,
+    "above": false
+   },
    {
     "k": "full_panel_preset_1|back",
     "m": "full_panel",
@@ -3981,6 +4199,9 @@
    }
   ],
   "joins": [
+   "counter_connector_preset_8|front -> counter_medium_preset_6|front counter_medium_preset_7|front",
+   "counter_medium_preset_6|front -> counter_connector_preset_8|front",
+   "counter_medium_preset_7|front -> counter_connector_preset_8|front",
    "full_panel_preset_1|back -> full_panel_preset_2|back multimedia_tv_preset_3|back",
    "full_panel_preset_1|front -> full_panel_preset_2|front multimedia_tv_preset_3|front",
    "full_panel_preset_2|back -> full_panel_preset_1|back storage_full_panels_preset_0|back",
@@ -3999,6 +4220,18 @@
  },
  "The Onyx": {
   "faces": [
+   {
+    "k": "counter_small_preset_1|front",
+    "m": "counter_small",
+    "L": "0.546,0,1.154",
+    "R": "1.05,0,1.154",
+    "n": "0,0,1",
+    "w": 0.503,
+    "top": 0.959,
+    "bot": 0.001,
+    "fabric": true,
+    "above": false
+   },
    {
     "k": "door_full_panel_preset_3|front",
     "m": "door_full_panel",
@@ -4133,6 +4366,7 @@
    }
   ],
   "joins": [
+   "counter_small_preset_1|front -> ",
    "door_full_panel_preset_3|front -> full_panel_1_shelf_preset_4|front full_panel_preset_0|front full_panel_preset_6|back",
    "full_panel_1_shelf_preset_4|back -> full_panel_preset_5|front",
    "full_panel_1_shelf_preset_4|front -> door_full_panel_preset_3|front full_panel_preset_5|back",
@@ -4546,6 +4780,454 @@
    "storage_full_panels_preset_0|front -> full_panel_preset_4|front header_full_panels_preset_7|front storage_full_panels_preset_0|left storage_full_panels_preset_0|right",
    "storage_full_panels_preset_0|left -> header_full_panels_preset_7|left shelves_small_center_preset_2|front storage_full_panels_preset_0|back storage_full_panels_preset_0|front",
    "storage_full_panels_preset_0|right -> full_panel_preset_4|back header_full_panels_preset_7|right storage_full_panels_preset_0|back storage_full_panels_preset_0|front"
+  ]
+ },
+ "Flow": {
+  "faces": [
+   {
+    "k": "console_module_tv_preset_2|back",
+    "m": "console_module_tv",
+    "L": "0.456,0,-2.605",
+    "R": "-0.514,0,-2.605",
+    "n": "0,0,-1",
+    "w": 0.969,
+    "top": 2.368,
+    "bot": 0.012,
+    "fabric": true,
+    "above": false
+   },
+   {
+    "k": "console_module_tv_preset_2|front",
+    "m": "console_module_tv",
+    "L": "-0.514,0,-2.605",
+    "R": "0.456,0,-2.605",
+    "n": "0,0,1",
+    "w": 0.969,
+    "top": 2.373,
+    "bot": 0.012,
+    "fabric": true,
+    "above": false
+   },
+   {
+    "k": "corner_connector_preset_11|front",
+    "m": "corner_connector",
+    "L": "1.162,0,0.728",
+    "R": "1.162,0,0.193",
+    "n": "1,0,0",
+    "w": 0.535,
+    "top": 0.961,
+    "bot": 0.002,
+    "fabric": true,
+    "above": false
+   },
+   {
+    "k": "corner_connector_preset_11|right",
+    "m": "corner_connector",
+    "L": "1.162,0,0.193",
+    "R": "0.626,0,0.193",
+    "n": "0,0,-1",
+    "w": 0.535,
+    "top": 0.961,
+    "bot": 0.002,
+    "fabric": true,
+    "above": false
+   },
+   {
+    "k": "corner_connector_preset_6|front",
+    "m": "corner_connector",
+    "L": "-0.859,0,1.701",
+    "R": "-0.859,0,2.236",
+    "n": "-1,0,0",
+    "w": 0.535,
+    "top": 0.961,
+    "bot": 0.002,
+    "fabric": true,
+    "above": false
+   },
+   {
+    "k": "corner_connector_preset_6|right",
+    "m": "corner_connector",
+    "L": "-0.859,0,2.236",
+    "R": "-0.324,0,2.236",
+    "n": "0,0,1",
+    "w": 0.535,
+    "top": 0.961,
+    "bot": 0.002,
+    "fabric": true,
+    "above": false
+   },
+   {
+    "k": "corner_connector_preset_7|front",
+    "m": "corner_connector",
+    "L": "0.638,0,2.231",
+    "R": "1.174,0,2.231",
+    "n": "0,0,1",
+    "w": 0.535,
+    "top": 0.961,
+    "bot": 0.002,
+    "fabric": true,
+    "above": false
+   },
+   {
+    "k": "corner_connector_preset_7|right",
+    "m": "corner_connector",
+    "L": "1.174,0,2.231",
+    "R": "1.174,0,1.696",
+    "n": "1,0,0",
+    "w": 0.535,
+    "top": 0.961,
+    "bot": 0.002,
+    "fabric": true,
+    "above": false
+   },
+   {
+    "k": "corner_connector_preset_9|front",
+    "m": "corner_connector",
+    "L": "-0.324,0,0.196",
+    "R": "-0.859,0,0.196",
+    "n": "0,0,-1",
+    "w": 0.535,
+    "top": 0.961,
+    "bot": 0.002,
+    "fabric": true,
+    "above": false
+   },
+   {
+    "k": "corner_connector_preset_9|right",
+    "m": "corner_connector",
+    "L": "-0.859,0,0.196",
+    "R": "-0.859,0,0.731",
+    "n": "-1,0,0",
+    "w": 0.535,
+    "top": 0.961,
+    "bot": 0.002,
+    "fabric": true,
+    "above": false
+   },
+   {
+    "k": "counter_medium_preset_10|front",
+    "m": "counter_medium",
+    "L": "1.16,0,1.705",
+    "R": "1.16,0,0.73",
+    "n": "1,0,0",
+    "w": 0.976,
+    "top": 0.959,
+    "bot": 0.001,
+    "fabric": true,
+    "above": false
+   },
+   {
+    "k": "counter_medium_preset_5|front",
+    "m": "counter_medium",
+    "L": "-0.342,0,2.236",
+    "R": "0.634,0,2.236",
+    "n": "0,0,1",
+    "w": 0.976,
+    "top": 0.959,
+    "bot": 0.001,
+    "fabric": true,
+    "above": false
+   },
+   {
+    "k": "counter_medium_preset_8|front",
+    "m": "counter_medium",
+    "L": "-0.867,0,0.726",
+    "R": "-0.867,0,1.702",
+    "n": "-1,0,0",
+    "w": 0.976,
+    "top": 0.959,
+    "bot": 0.001,
+    "fabric": true,
+    "above": false
+   },
+   {
+    "k": "full_panel_preset_1|back",
+    "m": "full_panel",
+    "L": "-0.514,0,-2.605",
+    "R": "-1.483,0,-2.605",
+    "n": "0,0,-1",
+    "w": 0.969,
+    "top": 2.371,
+    "bot": 0.009,
+    "fabric": true,
+    "above": false
+   },
+   {
+    "k": "full_panel_preset_1|front",
+    "m": "full_panel",
+    "L": "-1.483,0,-2.605",
+    "R": "-0.514,0,-2.605",
+    "n": "0,0,1",
+    "w": 0.969,
+    "top": 2.373,
+    "bot": 0.008,
+    "fabric": true,
+    "above": false
+   },
+   {
+    "k": "full_panel_preset_3|back",
+    "m": "full_panel",
+    "L": "1.425,0,-2.605",
+    "R": "0.456,0,-2.605",
+    "n": "0,0,-1",
+    "w": 0.969,
+    "top": 2.371,
+    "bot": 0.009,
+    "fabric": true,
+    "above": false
+   },
+   {
+    "k": "full_panel_preset_3|front",
+    "m": "full_panel",
+    "L": "0.456,0,-2.605",
+    "R": "1.425,0,-2.605",
+    "n": "0,0,1",
+    "w": 0.969,
+    "top": 2.373,
+    "bot": 0.008,
+    "fabric": true,
+    "above": false
+   },
+   {
+    "k": "header_full_panels_preset_15|back",
+    "m": "header_full_panels",
+    "L": "-1.478,0,-2.61",
+    "R": "-2.447,0,-2.61",
+    "n": "0,0,-1",
+    "w": 0.97,
+    "top": 3.547,
+    "bot": 2.373,
+    "fabric": true,
+    "above": false
+   },
+   {
+    "k": "header_full_panels_preset_15|front",
+    "m": "header_full_panels",
+    "L": "-2.447,0,-1.598",
+    "R": "-1.478,0,-1.598",
+    "n": "0,0,1",
+    "w": 0.97,
+    "top": 3.547,
+    "bot": 2.373,
+    "fabric": true,
+    "above": false
+   },
+   {
+    "k": "header_full_panels_preset_15|left",
+    "m": "header_full_panels",
+    "L": "-2.447,0,-2.63",
+    "R": "-2.447,0,-1.578",
+    "n": "-1,0,0",
+    "w": 1.052,
+    "top": 3.547,
+    "bot": 2.373,
+    "fabric": true,
+    "above": false
+   },
+   {
+    "k": "header_full_panels_preset_15|right",
+    "m": "header_full_panels",
+    "L": "-1.478,0,-1.578",
+    "R": "-1.478,0,-2.63",
+    "n": "1,0,0",
+    "w": 1.052,
+    "top": 3.547,
+    "bot": 2.373,
+    "fabric": true,
+    "above": false
+   },
+   {
+    "k": "header_full_panels_preset_16|back",
+    "m": "header_full_panels",
+    "L": "2.394,0,-2.605",
+    "R": "1.425,0,-2.605",
+    "n": "0,0,-1",
+    "w": 0.97,
+    "top": 3.547,
+    "bot": 2.373,
+    "fabric": true,
+    "above": false
+   },
+   {
+    "k": "header_full_panels_preset_16|front",
+    "m": "header_full_panels",
+    "L": "1.425,0,-1.593",
+    "R": "2.394,0,-1.593",
+    "n": "0,0,1",
+    "w": 0.97,
+    "top": 3.547,
+    "bot": 2.373,
+    "fabric": true,
+    "above": false
+   },
+   {
+    "k": "header_full_panels_preset_16|left",
+    "m": "header_full_panels",
+    "L": "1.425,0,-2.625",
+    "R": "1.425,0,-1.573",
+    "n": "-1,0,0",
+    "w": 1.052,
+    "top": 3.547,
+    "bot": 2.373,
+    "fabric": true,
+    "above": false
+   },
+   {
+    "k": "header_full_panels_preset_16|right",
+    "m": "header_full_panels",
+    "L": "2.394,0,-1.573",
+    "R": "2.394,0,-2.625",
+    "n": "1,0,0",
+    "w": 1.052,
+    "top": 3.547,
+    "bot": 2.373,
+    "fabric": true,
+    "above": false
+   },
+   {
+    "k": "header_rectangle_preset_12|front",
+    "m": "header_rectangle",
+    "L": "-0.619,0,-2.568",
+    "R": "0.583,0,-2.568",
+    "n": "0,0,1",
+    "w": 1.202,
+    "top": 2.62,
+    "bot": 2.14,
+    "fabric": true,
+    "above": false
+   },
+   {
+    "k": "storage_full_panels_preset_0|back",
+    "m": "storage_full_panels",
+    "L": "-1.477,0,-2.61",
+    "R": "-2.447,0,-2.61",
+    "n": "0,0,-1",
+    "w": 0.97,
+    "top": 2.372,
+    "bot": 0.008,
+    "fabric": true,
+    "above": true
+   },
+   {
+    "k": "storage_full_panels_preset_0|front",
+    "m": "storage_full_panels",
+    "L": "-2.447,0,-1.598",
+    "R": "-1.477,0,-1.598",
+    "n": "0,0,1",
+    "w": 0.97,
+    "top": 2.373,
+    "bot": 0.008,
+    "fabric": true,
+    "above": true
+   },
+   {
+    "k": "storage_full_panels_preset_0|left",
+    "m": "storage_full_panels",
+    "L": "-2.447,0,-2.63",
+    "R": "-2.447,0,-1.578",
+    "n": "-1,0,0",
+    "w": 1.051,
+    "top": 2.372,
+    "bot": 0.009,
+    "fabric": true,
+    "above": true
+   },
+   {
+    "k": "storage_full_panels_preset_0|right",
+    "m": "storage_full_panels",
+    "L": "-1.478,0,-1.577",
+    "R": "-1.478,0,-2.63",
+    "n": "1,0,0",
+    "w": 1.053,
+    "top": 2.371,
+    "bot": 0.008,
+    "fabric": true,
+    "above": true
+   },
+   {
+    "k": "storage_full_panels_preset_4|back",
+    "m": "storage_full_panels",
+    "L": "2.395,0,-2.605",
+    "R": "1.425,0,-2.605",
+    "n": "0,0,-1",
+    "w": 0.97,
+    "top": 2.372,
+    "bot": 0.008,
+    "fabric": true,
+    "above": true
+   },
+   {
+    "k": "storage_full_panels_preset_4|front",
+    "m": "storage_full_panels",
+    "L": "1.425,0,-1.594",
+    "R": "2.395,0,-1.594",
+    "n": "0,0,1",
+    "w": 0.97,
+    "top": 2.373,
+    "bot": 0.008,
+    "fabric": true,
+    "above": true
+   },
+   {
+    "k": "storage_full_panels_preset_4|left",
+    "m": "storage_full_panels",
+    "L": "1.425,0,-2.625",
+    "R": "1.425,0,-1.574",
+    "n": "-1,0,0",
+    "w": 1.051,
+    "top": 2.372,
+    "bot": 0.009,
+    "fabric": true,
+    "above": true
+   },
+   {
+    "k": "storage_full_panels_preset_4|right",
+    "m": "storage_full_panels",
+    "L": "2.394,0,-1.573",
+    "R": "2.394,0,-2.625",
+    "n": "1,0,0",
+    "w": 1.053,
+    "top": 2.371,
+    "bot": 0.008,
+    "fabric": true,
+    "above": true
+   }
+  ],
+  "joins": [
+   "console_module_tv_preset_2|back -> full_panel_preset_1|back full_panel_preset_3|back",
+   "console_module_tv_preset_2|front -> full_panel_preset_1|front full_panel_preset_3|front",
+   "corner_connector_preset_11|front -> corner_connector_preset_11|right counter_medium_preset_10|front",
+   "corner_connector_preset_11|right -> corner_connector_preset_11|front",
+   "corner_connector_preset_6|front -> corner_connector_preset_6|right counter_medium_preset_8|front",
+   "corner_connector_preset_6|right -> corner_connector_preset_6|front counter_medium_preset_5|front",
+   "corner_connector_preset_7|front -> corner_connector_preset_7|right counter_medium_preset_5|front",
+   "corner_connector_preset_7|right -> corner_connector_preset_7|front counter_medium_preset_10|front",
+   "corner_connector_preset_9|front -> corner_connector_preset_9|right",
+   "corner_connector_preset_9|right -> corner_connector_preset_9|front counter_medium_preset_8|front",
+   "counter_medium_preset_10|front -> corner_connector_preset_11|front corner_connector_preset_7|right",
+   "counter_medium_preset_5|front -> corner_connector_preset_6|right corner_connector_preset_7|front",
+   "counter_medium_preset_8|front -> corner_connector_preset_6|front corner_connector_preset_9|right",
+   "full_panel_preset_1|back -> console_module_tv_preset_2|back storage_full_panels_preset_0|back",
+   "full_panel_preset_1|front -> console_module_tv_preset_2|front header_rectangle_preset_12|front storage_full_panels_preset_0|right",
+   "full_panel_preset_3|back -> console_module_tv_preset_2|back storage_full_panels_preset_4|back",
+   "full_panel_preset_3|front -> console_module_tv_preset_2|front header_rectangle_preset_12|front storage_full_panels_preset_4|left",
+   "header_full_panels_preset_15|back -> header_full_panels_preset_15|left header_full_panels_preset_15|right storage_full_panels_preset_0|back",
+   "header_full_panels_preset_15|front -> header_full_panels_preset_15|left header_full_panels_preset_15|right storage_full_panels_preset_0|front",
+   "header_full_panels_preset_15|left -> header_full_panels_preset_15|back header_full_panels_preset_15|front storage_full_panels_preset_0|left",
+   "header_full_panels_preset_15|right -> header_full_panels_preset_15|back header_full_panels_preset_15|front storage_full_panels_preset_0|right",
+   "header_full_panels_preset_16|back -> header_full_panels_preset_16|left header_full_panels_preset_16|right storage_full_panels_preset_4|back",
+   "header_full_panels_preset_16|front -> header_full_panels_preset_16|left header_full_panels_preset_16|right storage_full_panels_preset_4|front",
+   "header_full_panels_preset_16|left -> header_full_panels_preset_16|back header_full_panels_preset_16|front storage_full_panels_preset_4|left",
+   "header_full_panels_preset_16|right -> header_full_panels_preset_16|back header_full_panels_preset_16|front storage_full_panels_preset_4|right",
+   "header_rectangle_preset_12|front -> full_panel_preset_1|front full_panel_preset_3|front",
+   "storage_full_panels_preset_0|back -> full_panel_preset_1|back header_full_panels_preset_15|back storage_full_panels_preset_0|left storage_full_panels_preset_0|right",
+   "storage_full_panels_preset_0|front -> header_full_panels_preset_15|front storage_full_panels_preset_0|left storage_full_panels_preset_0|right",
+   "storage_full_panels_preset_0|left -> header_full_panels_preset_15|left storage_full_panels_preset_0|back storage_full_panels_preset_0|front",
+   "storage_full_panels_preset_0|right -> full_panel_preset_1|front header_full_panels_preset_15|right storage_full_panels_preset_0|back storage_full_panels_preset_0|front",
+   "storage_full_panels_preset_4|back -> full_panel_preset_3|back header_full_panels_preset_16|back storage_full_panels_preset_4|left storage_full_panels_preset_4|right",
+   "storage_full_panels_preset_4|front -> header_full_panels_preset_16|front storage_full_panels_preset_4|left storage_full_panels_preset_4|right",
+   "storage_full_panels_preset_4|left -> full_panel_preset_3|front header_full_panels_preset_16|left storage_full_panels_preset_4|back storage_full_panels_preset_4|front",
+   "storage_full_panels_preset_4|right -> header_full_panels_preset_16|right storage_full_panels_preset_4|back storage_full_panels_preset_4|front"
   ]
  }
 }

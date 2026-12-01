@@ -10,7 +10,7 @@ const LIB = process.env.LIB || '/home/claude/backdrop-3d-library/models/backdrop
 const PORT = process.env.PORT || 4179;
 const EXPECTED = require('path').join(__dirname, 'expected/snapshot.json');
 const PRESETS = ['The Core', 'The Vortex', 'The Ultra', 'The Apex', 'The Peak', 'Pulse', 'The Astra', 'The Spotlight',
-  'The Bloom', 'The Vault', 'The Alcove', 'The Phoenix', 'The Onyx', 'The Nook', 'The Astra Flex'];   // the last seven cover shelves, console and TV models
+  'The Bloom', 'The Vault', 'The Alcove', 'The Phoenix', 'The Onyx', 'The Nook', 'The Astra Flex', 'Flow'];   // The Astra Flex and before it cover shelves, console and TV models; Bloom, Phoenix and Flow cover counters, corners and connectors
 
 async function openPreset(browser, name) {
   const page = await browser.newPage({ viewport: { width: 1440, height: 860 } });
