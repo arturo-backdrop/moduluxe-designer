@@ -6625,5 +6625,167 @@
    "arch_test_1|front -> ",
    "arch_test_1|front2 -> "
   ]
+ },
+ "Lightboxes": {
+  "faces": [
+   {
+    "k": "lb_a|back",
+    "m": "3_5ft_lightbox",
+    "L": "6.522,0,0",
+    "R": "5.47,0,0",
+    "n": "0,0,-1",
+    "w": 1.052,
+    "top": 2.443,
+    "bot": 0.011,
+    "fabric": true,
+    "above": false
+   },
+   {
+    "k": "lb_a|front",
+    "m": "3_5ft_lightbox",
+    "L": "5.47,0,0",
+    "R": "6.522,0,0",
+    "n": "0,0,1",
+    "w": 1.052,
+    "top": 2.443,
+    "bot": 0.011,
+    "fabric": true,
+    "above": false
+   },
+   {
+    "k": "lb_b|back",
+    "m": "3_5ft_lightbox",
+    "L": "7.589,0,0",
+    "R": "6.537,0,0",
+    "n": "0,0,-1",
+    "w": 1.052,
+    "top": 2.443,
+    "bot": 0.011,
+    "fabric": true,
+    "above": false
+   },
+   {
+    "k": "lb_b|front",
+    "m": "3_5ft_lightbox",
+    "L": "6.537,0,0",
+    "R": "7.589,0,0",
+    "n": "0,0,1",
+    "w": 1.052,
+    "top": 2.443,
+    "bot": 0.011,
+    "fabric": true,
+    "above": false
+   },
+   {
+    "k": "lb_c|back",
+    "m": "6_5ft__lightbox",
+    "L": "13.248,0,0",
+    "R": "11.005,0,0",
+    "n": "0,0,-1",
+    "w": 2.243,
+    "top": 2.378,
+    "bot": 0.012,
+    "fabric": true,
+    "above": false
+   },
+   {
+    "k": "lb_c|front",
+    "m": "6_5ft__lightbox",
+    "L": "11.005,0,0",
+    "R": "13.248,0,0",
+    "n": "0,0,1",
+    "w": 2.243,
+    "top": 2.378,
+    "bot": 0.012,
+    "fabric": true,
+    "above": false
+   },
+   {
+    "k": "lb_d|back",
+    "m": "10ft_lightbox",
+    "L": "18.535,0,0",
+    "R": "15.475,0,0",
+    "n": "0,0,-1",
+    "w": 3.06,
+    "top": 2.379,
+    "bot": 0.014,
+    "fabric": true,
+    "above": false
+   },
+   {
+    "k": "lb_d|front",
+    "m": "10ft_lightbox",
+    "L": "15.475,0,0",
+    "R": "18.535,0,0",
+    "n": "0,0,1",
+    "w": 3.06,
+    "top": 2.379,
+    "bot": 0.014,
+    "fabric": true,
+    "above": false
+   },
+   {
+    "k": "lb_e|back",
+    "m": "5ft_angled_lightbox",
+    "L": "22.772,0,0",
+    "R": "21.374,0,0",
+    "n": "0,0,-1",
+    "w": 1.398,
+    "top": 2.376,
+    "bot": 0.016,
+    "fabric": true,
+    "above": false
+   },
+   {
+    "k": "lb_e|front",
+    "m": "5ft_angled_lightbox",
+    "L": "21.374,0,0",
+    "R": "22.772,0,0",
+    "n": "0,0,1",
+    "w": 1.398,
+    "top": 2.376,
+    "bot": 0.016,
+    "fabric": true,
+    "above": false
+   },
+   {
+    "k": "lb_f|back",
+    "m": "8ft_angled_lightbox",
+    "L": "27.248,0,0",
+    "R": "24.81,0,0",
+    "n": "0,0,-1",
+    "w": 2.438,
+    "top": 2.377,
+    "bot": 0.016,
+    "fabric": true,
+    "above": false
+   },
+   {
+    "k": "lb_f|front",
+    "m": "8ft_angled_lightbox",
+    "L": "24.81,0,0",
+    "R": "27.248,0,0",
+    "n": "0,0,1",
+    "w": 2.438,
+    "top": 2.377,
+    "bot": 0.016,
+    "fabric": true,
+    "above": false
+   }
+  ],
+  "joins": [
+   "lb_a|back -> lb_b|back",
+   "lb_a|front -> lb_b|front",
+   "lb_b|back -> lb_a|back",
+   "lb_b|front -> lb_a|front",
+   "lb_c|back -> ",
+   "lb_c|front -> ",
+   "lb_d|back -> ",
+   "lb_d|front -> ",
+   "lb_e|back -> ",
+   "lb_e|front -> ",
+   "lb_f|back -> ",
+   "lb_f|front -> "
+  ]
  }
 }

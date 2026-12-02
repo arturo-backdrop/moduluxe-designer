@@ -1,7 +1,7 @@
 import React, { useEffect, useRef } from 'react';
 import * as THREE from 'three';
 import { OrbitControls } from 'three/examples/jsm/controls/OrbitControls.js';
-import { ensurePanel, hasFaceAbove, isGraphicPanel, buildGraph, applyGraph, tickGraphics, graphSignature, faceKey, splitKey, canAdd, opUpdate, onImagesChanged, ensureImages, usedImageIds, setMaxTexture, gfxMemoryMB, baseFace, LIGHTBOX } from '../three/graphics/index.js';
+import { ensurePanel, hasFaceAbove, isGraphicPanel, buildGraph, applyGraph, tickGraphics, graphSignature, faceKey, splitKey, canAdd, opUpdate, onImagesChanged, ensureImages, usedImageIds, setMaxTexture, gfxMemoryMB, baseFace, ARCH } from '../three/graphics/index.js';
 import { createFloorSlab } from '../three/floorSlab.js';
 import { createContactShadows } from '../three/contactShadows.js';
 import { EXRLoader } from 'three/examples/jsm/loaders/EXRLoader.js';
@@ -115,16 +115,29 @@ const EMISSIVE_FRAG = `uniform vec3 uColor; uniform float uFalloff; uniform floa
 
 // The bloom of a lit fabric: a plane just behind its fabric, brightest at the fabric's edge and fading outward (`sd` is the distance to the fabric's outline, in metres).
 // Normal blending, not additive: light added over a near-white background would not show.
-const HALO_FRAG = `uniform vec3 uColor; uniform float uOpacity, uSpread; uniform vec2 uHalf, uPlane; varying vec2 vUv;
-  void main(){ vec2 p=(vUv-0.5)*uPlane; float sd=length(max(abs(p)-uHalf,0.0));
+const HALO_FRAG = `uniform vec3 uColor; uniform float uOpacity, uSpread; uniform vec2 uPlane; uniform vec2 uPoly[8]; uniform int uN; varying vec2 vUv;
+  float segD(vec2 p, vec2 a, vec2 b){ vec2 ab=b-a; float t=clamp(dot(p-a,ab)/dot(ab,ab),0.0,1.0); return length(p-a-ab*t); }
+  void main(){ vec2 p=(vUv-0.5)*uPlane; float sd=1e5; bool inside=true;
+  for(int i=0;i<8;i++){ if(i>=uN) break; int k=(i+1<uN)?i+1:0; vec2 a=uPoly[i], b=uPoly[k];
+    if((b.x-a.x)*(p.y-a.y)-(b.y-a.y)*(p.x-a.x)<0.0) inside=false; sd=min(sd,segD(p,a,b)); }
+  if(inside) sd=0.0;
   float a=uOpacity*exp(-sd/uSpread); vec2 e=abs(vUv-0.5)*2.0; a*=1.0-smoothstep(0.7,1.0,max(e.x,e.y));
   gl_FragColor=vec4(pow(uColor,vec3(1.0/2.2)),a); }`;
 
+/** Convex hull (counter-clockwise) of 2D points, at most `max` of them; null when it needs more. */
+function hull2D(pts, max = 8) {
+  const key = new Map(); pts.forEach(p => key.set(Math.round(p.x * 1000) + ',' + Math.round(p.y * 1000), p));
+  const P = [...key.values()].sort((a, b) => a.x - b.x || a.y - b.y); if (P.length < 3) return null;
+  const cross = (o, a, b) => (a.x - o.x) * (b.y - o.y) - (a.y - o.y) * (b.x - o.x), half = (list) => { const h = []; for (const p of list) { while (h.length >= 2 && cross(h[h.length - 2], h[h.length - 1], p) <= 1e-9) h.pop(); h.push(p); } h.pop(); return h; };
+  const H = half(P).concat(half([...P].reverse()));
+  return H.length >= 3 && H.length <= max ? H : null;
+}
+
 // Emissive config
 const EM_INTENSITY = 4.0;
-const EM_BLOOM_OPACITY = 0.6;      // at the fabric's edge
-const EM_BLOOM_SPREAD  = 0.12;     // how far it reaches, as a fraction of the fabric's height
-const EM_FLOOR_OPACITY = 0.55;
+const EM_BLOOM_OPACITY = 0.28;     // at the fabric's edge
+const EM_BLOOM_SPREAD  = 0.08;     // how far it reaches, as a fraction of the fabric's height
+const EM_FLOOR_OPACITY = 0.4;
 const EM_FLOOR_FALLOFF = 1.5;
 const EM_FLOOR_SCALE   = 2.5;
 
@@ -1768,7 +1781,7 @@ export default function Viewport({ config, floorSize, sceneItems, onSceneItemsCh
         const side = camera.position.clone().sub(tgt); side.y = 0;
         if (side.length() < 0.3) side.copy(g0.u).multiplyScalar(-1);   // away from the wall it hangs from
         const lit = itemsRef.current.find(i => i.uid === splitKey(key).uid);
-        if (lit && LIGHTBOX.test(lit.modelId || '')) side.copy(g0.r).multiplyScalar(Math.sign(side.dot(g0.r)) || 1);   // an arch: look at its beam from the open side, not through a leg
+        if (lit && ARCH.test(lit.modelId || '')) side.copy(g0.r).multiplyScalar(Math.sign(side.dot(g0.r)) || 1);   // an arch: look at its beam from the open side, not through a leg
         side.normalize();
         const endPos = tgt.clone().addScaledVector(side, dist); endPos.y = 1.0;
         const sp = camera.position.clone(), st = controls.target.clone(), t0 = performance.now();
@@ -2115,10 +2128,16 @@ export default function Viewport({ config, floorSize, sceneItems, onSceneItemsCh
             ? container.userData.emissiveGlowPoints
             : [{ x: localPos.x, y: localPos.y, z: localPos.z }];
 
-          // The fabric's outline in container space (a rotated container must not swap its width and depth)
+          // The fabric's outline in container space (a turned container must not swap its width and depth), as a convex polygon: an angled lightbox is a trapezoid
           const toCont = new THREE.Matrix4().copy(container.matrixWorld).invert().multiply(child.matrixWorld);
           child.geometry.computeBoundingBox();
           const cb = child.geometry.boundingBox.clone().applyMatrix4(toCont), cw = cb.max.x - cb.min.x, ch = cb.max.y - cb.min.y;
+          const pos = child.geometry.attributes.position, v3 = new THREE.Vector3(), pts = [];
+          for (let k = 0; k < pos.count; k++) { v3.fromBufferAttribute(pos, k).applyMatrix4(toCont); pts.push(new THREE.Vector2(v3.x, v3.y)); }
+          const bcx = (cb.min.x + cb.max.x) / 2, bcy = (cb.min.y + cb.max.y) / 2;
+          const poly = (hull2D(pts) || [new THREE.Vector2(cb.min.x, cb.min.y), new THREE.Vector2(cb.max.x, cb.min.y), new THREE.Vector2(cb.max.x, cb.max.y), new THREE.Vector2(cb.min.x, cb.max.y)])
+            .map(p => p.clone().sub(new THREE.Vector2(bcx, bcy)));
+          const polyU = Array.from({ length: 8 }, (_, k) => poly[Math.min(k, poly.length - 1)].clone());
           const spread = ch * EM_BLOOM_SPREAD, margin = spread * 4.5;
           glowPoints.forEach(gp => {
             const haloMat = new THREE.ShaderMaterial({
@@ -2128,14 +2147,15 @@ export default function Viewport({ config, floorSize, sceneItems, onSceneItemsCh
                 uColor:   { value: (container.userData.glowTint || emColor).clone() },
                 uOpacity: { value: EM_BLOOM_OPACITY },
                 uSpread:  { value: spread },
-                uHalf:    { value: new THREE.Vector2(cw / 2, ch / 2) },
+                uPoly:    { value: polyU },
+                uN:       { value: poly.length },
                 uPlane:   { value: new THREE.Vector2(cw + 2 * margin, ch + 2 * margin) },
               },
               transparent: true,
               depthWrite: false,
             });
             const halo = new THREE.Mesh(new THREE.PlaneGeometry(1, 1), haloMat);
-            halo.position.set(gp.x, (cb.min.y + cb.max.y) / 2, gp.z + 0.01);
+            halo.position.set(bcx, bcy, gp.z + 0.01);
             halo.scale.set(cw + 2 * margin, ch + 2 * margin, 1);
             halo.userData.isEmissivePlane = true;
             halo.userData.baseGlow = emColor.clone();

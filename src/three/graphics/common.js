@@ -41,8 +41,10 @@ export const NOSNAP = /^header_/;                                      // flat m
 // fabric meets the next body exactly), which keeps a graphic continuous across a run of counters.
 export const HORIZONTAL = /^(full|half)_panel_canopy$/;                // a horizontal slab: its one face is the underside (`down`)
 export const ON_FABRIC = /^(counter_|corner_connector)|_arch_lightbox$/;
-/** The Arch Lightbox: two lit legs (front and back of each, so `front`, `front2`, `back`, `back2`) and a lit beam (`down`). Its fabric is `emissive_color`, and the image lights up. */
-export const LIGHTBOX = /_arch_lightbox$/;
+/** A lightbox: its fabric is `emissive_color` (not `paint_color`) and the image lights up. The simple ones are two flat lit faces in one mesh (`front`, `back`), carved by plane. */
+export const LIGHTBOX = /lightbox$/;
+/** The Arch Lightbox: two lit legs (front and back of each, so `front`, `front2`, `back`, `back2`) and a lit beam (`down`). */
+export const ARCH = /_arch_lightbox$/;
 export const fabricOf = (modelId) => (LIGHTBOX.test(modelId) ? EMISSIVE_MAT : PAINT_MAT);
 /** Deep counters keep all their fabric in one box: only these outer directions are carved out of it as faces. */
 export const CARVE = { counter_small: ['front', 'left', 'right', 'back'], counter_medium: ['front', 'left', 'right', 'back'], counter_connector: ['front'], corner_connector: ['front', 'right'] };

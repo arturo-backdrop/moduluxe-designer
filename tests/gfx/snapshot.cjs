@@ -55,6 +55,20 @@ async function openArch(browser) {
   return { faces: all.faces.filter((f) => f.k.startsWith('arch_test_1|')), joins: all.joins.filter((j) => j.startsWith('arch_test_1|')) };
 }
 
+// the five simple lightboxes (two lit faces each) are in no preset either; two 3.5ft ones side by side check that they join
+const LIGHTBOXES = 'Lightboxes';
+async function openLightboxes(browser) {
+  const page = await openPreset(browser, 'The Core');
+  const add = (uid, modelId, x) => ({ uid, kind: 'model', x, z: 0, rotY: 0, color: '#ffd27a', yOffset: 0, parentUid: null, localOffset: null, pivotX: x, pivotZ: 0, groupIds: [], modelId, socketStates: {}, toggleStates: {}, catalogId: modelId });
+  const items = [add('lb_a', '3_5ft_lightbox', 6), add('lb_b', '3_5ft_lightbox', 7.0668), add('lb_c', '6_5ft__lightbox', 12), add('lb_d', '10ft_lightbox', 17), add('lb_e', '5ft_angled_lightbox', 22), add('lb_f', '8ft_angled_lightbox', 26)];
+  await page.evaluate((its) => window.__moduluxe.setItems((prev) => [...prev, ...its]), items);
+  await page.waitForFunction(() => { const k = [...window.__moduluxe.eng().gfx.graph().geo.keys()]; return ['lb_a', 'lb_b', 'lb_c', 'lb_d', 'lb_e', 'lb_f'].every((u) => k.some((x) => x.startsWith(u + '|'))); }, null, { timeout: 30000 });
+  await page.waitForTimeout(1500);
+  const all = await snapshotOf(page);
+  await page.close();
+  return { faces: all.faces.filter((f) => f.k.startsWith('lb_')), joins: all.joins.filter((j) => j.startsWith('lb_')) };
+}
+
 async function waitForServer() {
   for (let i = 0; i < 50; i++) { try { const r = await fetch(`http://localhost:${PORT}/`); if (r.ok) return; } catch (e) { /* not up yet */ } await new Promise((r) => setTimeout(r, 200)); }
   throw new Error('vite preview did not start');
@@ -62,7 +76,7 @@ async function waitForServer() {
 
 (async () => {
   const update = process.argv.includes('--update'), asked = process.argv.slice(2).filter((a) => !a.startsWith('--'));
-  const names = asked.length ? asked : [...PRESETS, ARCH];
+  const names = asked.length ? asked : [...PRESETS, ARCH, LIGHTBOXES];
   const server = spawn('npx', ['vite', 'preview', '--port', PORT, '--strictPort'], { stdio: 'ignore' });
   let browser;
   try {
@@ -71,6 +85,7 @@ async function waitForServer() {
     const actual = {};
     for (const n of names) {
       if (n === ARCH) actual[n] = await openArch(browser);
+      else if (n === LIGHTBOXES) actual[n] = await openLightboxes(browser);
       else { const page = await openPreset(browser, n); actual[n] = await snapshotOf(page); await page.close(); }
       console.log(`${n}: ${actual[n].faces.length} faces`);
     }

@@ -24,7 +24,7 @@
 //   graph    scene → graph, graph → materials
 //   ops      edits (pure: items in → items out)
 // ─────────────────────────────────────────────────────────────
-export { GfxError, FACES, ALL_FACES, FACE_LABEL, LIGHTBOX, baseFace, faceKey, splitKey } from './common.js';
+export { GfxError, FACES, ALL_FACES, FACE_LABEL, LIGHTBOX, ARCH, baseFace, faceKey, splitKey } from './common.js';
 export { getImage, registerImage, ensureImages, clearSavedImages, onImagesChanged, usedImageIds, gfxMemoryMB } from './store.js';
 export { ingestFile, ingestPdfPage, setMaxTexture } from './ingest.js';
 export { ensurePanel, isGraphicPanel } from './faces.js';
