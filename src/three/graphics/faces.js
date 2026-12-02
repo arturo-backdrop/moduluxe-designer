@@ -8,7 +8,7 @@
 // `faceGeo` then turns a face into world coordinates for the editor.
 import * as THREE from 'three';
 import { FACES, FACE_DEF, PAINT_MAT, SIDED, NOSNAP, ON_FABRIC, CARVE, HORIZONTAL, LIGHTBOX, fabricOf, MAX_SLAB, MIN_FACE, baseFace, isSide } from './common.js';
-import { matU, matCenter, patchMaterial, growBox } from './shader.js';
+import { matU, matCenter, patchMaterial } from './shader.js';
 
 const emptyFace = () => ({ mats: [], meshes: [], top: 0, bot: Infinity, lo: Infinity, hi: -Infinity, plane: 0, zc: 0, vlo: Infinity, vhi: -Infinity, yc: 0 });   // vlo/vhi/yc: depth and height of a horizontal face
 const DEPTH = { back: 0.1 };      // how far behind the outermost fabric a face may reach: the door of a counter swings out ajar
@@ -163,7 +163,7 @@ function collectFaces(container, meshes, { sided, zFront, zBack, only, horizonta
 
   const put = (face, m, mat, mc, box) => {
     if (!matU.has(mat)) patchMaterial(mat, mc.clone());
-    matCenter.set(mat, box.getCenter(new THREE.Vector3())); growBox(mat, box);
+    matCenter.set(mat, box.getCenter(new THREE.Vector3()));
     const F = faces[face] || (faces[face] = emptyFace());
     F.mats.push(mat); F.meshes.push(m);
     F.top = Math.max(F.top, box.max.y); F.bot = Math.min(F.bot, box.min.y); F.zc = (box.min.z + box.max.z) / 2;
@@ -175,7 +175,7 @@ function collectFaces(container, meshes, { sided, zFront, zBack, only, horizonta
   };
   const putDown = (m, mat, mc, box) => {                                                                       // a horizontal face: its width runs along x, its "height" along z
     if (!matU.has(mat)) patchMaterial(mat, mc.clone());
-    matCenter.set(mat, box.getCenter(new THREE.Vector3())); growBox(mat, box);
+    matCenter.set(mat, box.getCenter(new THREE.Vector3()));
     const F = faces.down; F.mats.push(mat); F.meshes.push(m);
     F.lo = Math.min(F.lo, box.min.x); F.hi = Math.max(F.hi, box.max.x); F.vlo = Math.min(F.vlo, box.min.z); F.vhi = Math.max(F.vhi, box.max.z);
     F.yc = (box.min.y + box.max.y) / 2; F.top = box.max.y; F.bot = box.min.y;

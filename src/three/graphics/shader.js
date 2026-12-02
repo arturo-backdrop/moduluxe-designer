@@ -20,9 +20,7 @@ uniform sampler2D uGfx;
 uniform float uHas, uOpacity, uReveal, uStripW, uS0, uHalfW, uMid;
 uniform vec2 uCenter, uSize;
 uniform vec3 uN, uAxis, uCenterP, uUp;
-uniform float uVOff, uRot, uGlow;
-uniform vec3 uBoxMin, uBoxMax, uEdge;
-uniform float uDbg;`;
+uniform float uVOff, uRot, uGlow;`;
 
 const FRAGMENT_BODY = `vec3 gfxCol = vec3(0.0); float gfxA = 0.0;
 {
@@ -48,42 +46,17 @@ const FRAGMENT_BODY = `vec3 gfxCol = vec3(0.0); float gfxA = 0.0;
   diffuseColor.rgb = col;
 }`;
 
-// A lit fabric (a lightbox) shows the image as light, not just as colour: the image replaces its glow where it covers it.
-const FRAGMENT_EMISSIVE = 'totalEmissiveRadiance = mix(totalEmissiveRadiance, gfxCol * uGlow, gfxA * step(0.5, uGlow));';
-// ...and it is shown exactly as uploaded: after tone mapping the lit pixels go back to the image's own colour, because ACES washed light saturated colours out.
-// A lit fabric is lit from its edges: a soft band along them goes a little lighter and the middle a little deeper.
-// The band is measured from the box of the face (`uBoxMin`/`uBoxMax`, container space) along its two in-plane axes.
-export const EDGE_WIDTH = 0.14;                       // of the face's shorter side
-export const EDGE_LIGHT = 0.32;                       // how far the band goes toward white
-export const CENTER_DARK = 0.03;                      // how much the middle is deepened
-const DBG = (() => { try { return new URLSearchParams(window.location.search).get('litdebug') === '1' ? 1 : 0; } catch (e) { return 0; } })();
-// ?edge=width,light,dark overrides them (to tune on a real screen): ?edge=0.2,0.6,0.05
-const EDGE = (() => { try { const q = new URLSearchParams(window.location.search).get('edge'); const v = q && q.split(',').map(Number); if (v && v.length === 3 && v.every(Number.isFinite)) return v; } catch (e) { /* no window */ } return [EDGE_WIDTH, EDGE_LIGHT, CENTER_DARK]; })();
-const FRAGMENT_EXACT = `#include <colorspace_fragment>
-float hasLight = step(0.001, max(emissive.r, max(emissive.g, emissive.b)));       // a lit fabric shows its image, or else its own colour, exactly
-  gl_FragColor.rgb = mix(gl_FragColor.rgb, linearToOutputTexel(vec4(mix(emissive, gfxCol, gfxA), 1.0)).rgb, step(0.5, uGlow) * max(gfxA, hasLight));
-{
-  vec3 bs = uBoxMax - uBoxMin, inPlane = step(vec3(0.03), bs);
-  vec3 dd = mix(vec3(1e9), min(vGfxPos - uBoxMin, uBoxMax - vGfxPos), inPlane), sz = mix(vec3(1e9), bs, inPlane);
-  float w = min(sz.x, min(sz.y, sz.z)) * uEdge.x;
-  float edge = 1.0 - smoothstep(0.0, w, min(dd.x, min(dd.y, dd.z))); edge *= edge;
-  float lit = step(0.5, uGlow) * step(uBoxMin.x, uBoxMax.x);
-  gl_FragColor.rgb = mix(gl_FragColor.rgb * (1.0 - uEdge.z * (1.0 - edge)), vec3(1.0), uEdge.y * edge) * lit + gl_FragColor.rgb * (1.0 - lit);
-  if (uDbg > 0.5 && uGlow > 0.5) {                                                    // ?litdebug=1: control colours by height, to see what this GPU computes
-    float yy = vGfxPos.y;
-    if (yy < 0.6) gl_FragColor.rgb = vec3(1.0, 0.0, 1.0);                             // magenta: this block runs
-    else if (yy < 1.2) gl_FragColor.rgb = vec3(gfxA);                                 // grey: how much image covers (white = all)
-    else if (yy < 1.8) gl_FragColor.rgb = vec3(edge);                                 // grey: the edge band (white at the border)
-    else gl_FragColor.rgb = vec3(uGlow > 0.5 ? 1.0 : 0.0, lit, hasLight);             // R: glow on · G: box valid · B: has emissive colour
-  }
-}`;
-
-/** Make the box of a lit face known to its shader (several meshes can share a material: the box grows). */
-export function growBox(mat, box) {
-  const u = matU.get(mat); if (!u) return;
-  u.uBoxMin.value.min(box.min); u.uBoxMax.value.max(box.max);
-}
-export const LIT_GLOW = 0.9;
+// A lit fabric (a lightbox) is a light source, not a lit surface: its pixels show the image (or, with no image, the fabric's own colour) exactly,
+// with no scene light added to it, and the material skips tone mapping (see `patchMaterial`), because ACES washed light saturated colours out.
+export const LIT_EMISSIVE_INTENSITY = 4.0;               // = EM_INTENSITY in Viewport.jsx, which sets it on the lit materials
+const FRAGMENT_EMISSIVE = `
+  vec3 ownCol = emissive / ${LIT_EMISSIVE_INTENSITY.toFixed(1)};                     // three hands the shader emissive x emissiveIntensity
+  float hasLight = step(0.001, max(ownCol.r, max(ownCol.g, ownCol.b)));
+  float litA = step(0.5, uGlow) * max(gfxA, hasLight);
+  totalEmissiveRadiance = mix(totalEmissiveRadiance, mix(ownCol, gfxCol, gfxA), litA);
+  diffuseColor.rgb *= 1.0 - litA;`;
+const FRAGMENT_LIT_OUT = '  outgoingLight = mix(outgoingLight, totalEmissiveRadiance, litA);   // no reflections of the scene lights on a light source\n#include <opaque_fragment>';
+export const LIT_GLOW = 1;                            // only a flag: lit fabrics are the ones with uGlow on
 
 /** Add the graphic to a fabric material. `meshToCont` takes mesh space to the container's. */
 export function patchMaterial(mat, meshToCont) {
@@ -92,10 +65,10 @@ export function patchMaterial(mat, meshToCont) {
     uCenter: { value: new THREE.Vector2() }, uSize: { value: new THREE.Vector2(1, 1) },
     uS0: { value: 0 }, uHalfW: { value: 0.5 }, uMid: { value: -1e9 },
     uUp: { value: new THREE.Vector3(0, 1, 0) }, uVOff: { value: 0 }, uRot: { value: 0 }, uGlow: { value: mat.name === EMISSIVE_MAT ? LIT_GLOW : 0 }, uN: { value: new THREE.Vector3(0, 0, 1) }, uAxis: { value: new THREE.Vector3(1, 0, 0) }, uCenterP: { value: new THREE.Vector3() },
-    uMeshToCont: { value: meshToCont }, uBoxMin: { value: new THREE.Vector3(1e9, 1e9, 1e9) }, uBoxMax: { value: new THREE.Vector3(-1e9, -1e9, -1e9) }, uEdge: { value: new THREE.Vector3(...EDGE) }, uDbg: { value: DBG },
+    uMeshToCont: { value: meshToCont },
   };
   matU.set(mat, u);
-  mat.customProgramCacheKey = () => 'moduluxe-panel-gfx11';
+  mat.customProgramCacheKey = () => 'moduluxe-panel-gfx14';
   mat.onBeforeCompile = (sh) => {
     Object.assign(sh.uniforms, u);
     sh.vertexShader = sh.vertexShader
@@ -105,7 +78,8 @@ export function patchMaterial(mat, meshToCont) {
       .replace('#include <common>', `#include <common>\n${FRAGMENT_DECLARATIONS}`)
       .replace('#include <map_fragment>', `#include <map_fragment>\n${FRAGMENT_BODY}`)
       .replace('#include <emissivemap_fragment>', `#include <emissivemap_fragment>\n${FRAGMENT_EMISSIVE}`)
-      .replace('#include <colorspace_fragment>', FRAGMENT_EXACT);
+      .replace('#include <opaque_fragment>', FRAGMENT_LIT_OUT);
   };
+  if (mat.name === EMISSIVE_MAT) mat.toneMapped = false;   // a light source shows its colour as is
   mat.needsUpdate = true;
 }
