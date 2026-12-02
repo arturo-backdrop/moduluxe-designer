@@ -56,7 +56,8 @@ export const EDGE_WIDTH = 0.14;                       // of the face's shorter s
 export const EDGE_LIGHT = 0.32;                       // how far the band goes toward white
 export const CENTER_DARK = 0.03;                      // how much the middle is deepened
 const FRAGMENT_EXACT = `#include <colorspace_fragment>
-gl_FragColor.rgb = mix(gl_FragColor.rgb, linearToOutputTexel(vec4(gfxCol, 1.0)).rgb, gfxA * step(0.5, uGlow));
+float hasLight = step(0.001, max(emissive.r, max(emissive.g, emissive.b)));       // a lit fabric shows its image, or else its own colour, exactly
+  gl_FragColor.rgb = mix(gl_FragColor.rgb, linearToOutputTexel(vec4(mix(emissive, gfxCol, gfxA), 1.0)).rgb, step(0.5, uGlow) * max(gfxA, hasLight));
 {
   vec3 bs = uBoxMax - uBoxMin, inPlane = step(vec3(0.03), bs);
   vec3 dd = mix(vec3(1e9), min(vGfxPos - uBoxMin, uBoxMax - vGfxPos), inPlane), sz = mix(vec3(1e9), bs, inPlane);
@@ -83,7 +84,7 @@ export function patchMaterial(mat, meshToCont) {
     uMeshToCont: { value: meshToCont }, uBoxMin: { value: new THREE.Vector3(1e9, 1e9, 1e9) }, uBoxMax: { value: new THREE.Vector3(-1e9, -1e9, -1e9) },
   };
   matU.set(mat, u);
-  mat.customProgramCacheKey = () => 'moduluxe-panel-gfx8';
+  mat.customProgramCacheKey = () => 'moduluxe-panel-gfx9';
   mat.onBeforeCompile = (sh) => {
     Object.assign(sh.uniforms, u);
     sh.vertexShader = sh.vertexShader
