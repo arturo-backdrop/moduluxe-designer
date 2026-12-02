@@ -21,7 +21,8 @@ uniform float uHas, uOpacity, uReveal, uStripW, uS0, uHalfW, uMid;
 uniform vec2 uCenter, uSize;
 uniform vec3 uN, uAxis, uCenterP, uUp;
 uniform float uVOff, uRot, uGlow;
-uniform vec3 uBoxMin, uBoxMax, uEdge;`;
+uniform vec3 uBoxMin, uBoxMax, uEdge;
+uniform float uDbg;`;
 
 const FRAGMENT_BODY = `vec3 gfxCol = vec3(0.0); float gfxA = 0.0;
 {
@@ -55,6 +56,7 @@ const FRAGMENT_EMISSIVE = 'totalEmissiveRadiance = mix(totalEmissiveRadiance, gf
 export const EDGE_WIDTH = 0.14;                       // of the face's shorter side
 export const EDGE_LIGHT = 0.32;                       // how far the band goes toward white
 export const CENTER_DARK = 0.03;                      // how much the middle is deepened
+const DBG = (() => { try { return new URLSearchParams(window.location.search).get('litdebug') === '1' ? 1 : 0; } catch (e) { return 0; } })();
 // ?edge=width,light,dark overrides them (to tune on a real screen): ?edge=0.2,0.6,0.05
 const EDGE = (() => { try { const q = new URLSearchParams(window.location.search).get('edge'); const v = q && q.split(',').map(Number); if (v && v.length === 3 && v.every(Number.isFinite)) return v; } catch (e) { /* no window */ } return [EDGE_WIDTH, EDGE_LIGHT, CENTER_DARK]; })();
 const FRAGMENT_EXACT = `#include <colorspace_fragment>
@@ -67,6 +69,13 @@ float hasLight = step(0.001, max(emissive.r, max(emissive.g, emissive.b)));     
   float edge = 1.0 - smoothstep(0.0, w, min(dd.x, min(dd.y, dd.z))); edge *= edge;
   float lit = step(0.5, uGlow) * step(uBoxMin.x, uBoxMax.x);
   gl_FragColor.rgb = mix(gl_FragColor.rgb * (1.0 - uEdge.z * (1.0 - edge)), vec3(1.0), uEdge.y * edge) * lit + gl_FragColor.rgb * (1.0 - lit);
+  if (uDbg > 0.5 && uGlow > 0.5) {                                                    // ?litdebug=1: control colours by height, to see what this GPU computes
+    float yy = vGfxPos.y;
+    if (yy < 0.6) gl_FragColor.rgb = vec3(1.0, 0.0, 1.0);                             // magenta: this block runs
+    else if (yy < 1.2) gl_FragColor.rgb = vec3(gfxA);                                 // grey: how much image covers (white = all)
+    else if (yy < 1.8) gl_FragColor.rgb = vec3(edge);                                 // grey: the edge band (white at the border)
+    else gl_FragColor.rgb = vec3(uGlow > 0.5 ? 1.0 : 0.0, lit, hasLight);             // R: glow on · G: box valid · B: has emissive colour
+  }
 }`;
 
 /** Make the box of a lit face known to its shader (several meshes can share a material: the box grows). */
@@ -83,10 +92,10 @@ export function patchMaterial(mat, meshToCont) {
     uCenter: { value: new THREE.Vector2() }, uSize: { value: new THREE.Vector2(1, 1) },
     uS0: { value: 0 }, uHalfW: { value: 0.5 }, uMid: { value: -1e9 },
     uUp: { value: new THREE.Vector3(0, 1, 0) }, uVOff: { value: 0 }, uRot: { value: 0 }, uGlow: { value: mat.name === EMISSIVE_MAT ? LIT_GLOW : 0 }, uN: { value: new THREE.Vector3(0, 0, 1) }, uAxis: { value: new THREE.Vector3(1, 0, 0) }, uCenterP: { value: new THREE.Vector3() },
-    uMeshToCont: { value: meshToCont }, uBoxMin: { value: new THREE.Vector3(1e9, 1e9, 1e9) }, uBoxMax: { value: new THREE.Vector3(-1e9, -1e9, -1e9) }, uEdge: { value: new THREE.Vector3(...EDGE) },
+    uMeshToCont: { value: meshToCont }, uBoxMin: { value: new THREE.Vector3(1e9, 1e9, 1e9) }, uBoxMax: { value: new THREE.Vector3(-1e9, -1e9, -1e9) }, uEdge: { value: new THREE.Vector3(...EDGE) }, uDbg: { value: DBG },
   };
   matU.set(mat, u);
-  mat.customProgramCacheKey = () => 'moduluxe-panel-gfx10';
+  mat.customProgramCacheKey = () => 'moduluxe-panel-gfx11';
   mat.onBeforeCompile = (sh) => {
     Object.assign(sh.uniforms, u);
     sh.vertexShader = sh.vertexShader
