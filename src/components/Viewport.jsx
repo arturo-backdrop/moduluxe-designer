@@ -1,6 +1,7 @@
 import React, { useEffect, useRef } from 'react';
 import * as THREE from 'three';
 import { OrbitControls } from 'three/examples/jsm/controls/OrbitControls.js';
+import { matU } from '../three/graphics/shader.js';
 import { ensurePanel, hasFaceAbove, isGraphicPanel, buildGraph, applyGraph, tickGraphics, graphSignature, faceKey, splitKey, canAdd, opUpdate, onImagesChanged, ensureImages, usedImageIds, setMaxTexture, gfxMemoryMB, baseFace, ARCH } from '../three/graphics/index.js';
 import { createFloorSlab } from '../three/floorSlab.js';
 import { createContactShadows } from '../three/contactShadows.js';
@@ -2830,7 +2831,7 @@ export default function Viewport({ config, floorSize, sceneItems, onSceneItemsCh
       btn.textContent = 'Copy report'; btn.style.cssText = 'margin-bottom:6px;padding:3px 8px;cursor:pointer';
       const lit = () => {                                                                     // the lit fabrics in the scene: is the graphics shader on them, and what do they hold
         const out = [];
-        itemGroup.traverse((o) => { if (!o.isMesh || !o.visible) return; (Array.isArray(o.material) ? o.material : [o.material]).forEach((m) => { if (m && m.name === EMISSIVE_MAT) out.push(`${o.parent?.userData?.modelId || '?'} ${o.name} | key ${m.customProgramCacheKey ? m.customProgramCacheKey() : 'none'} | emissive #${m.emissive.getHexString()} x${m.emissiveIntensity} | hasPatch ${!!m.onBeforeCompile && m.onBeforeCompile.toString().length > 40}`); }); });
+        itemGroup.traverse((o) => { if (!o.isMesh || !o.visible) return; (Array.isArray(o.material) ? o.material : [o.material]).forEach((m) => { if (m && m.name === EMISSIVE_MAT) out.push(`${o.parent?.userData?.modelId || '?'} ${o.name} | key ${m.customProgramCacheKey ? m.customProgramCacheKey() : 'none'} | emissive #${m.emissive.getHexString()} x${m.emissiveIntensity} | hasPatch ${!!m.onBeforeCompile && m.onBeforeCompile.toString().length > 40} | uGlow ${matU.get(m)?.uGlow.value} | box ${matU.get(m) ? matU.get(m).uBoxMin.value.toArray().map((v) => +v.toFixed(2)) + ' -> ' + matU.get(m).uBoxMax.value.toArray().map((v) => +v.toFixed(2)) : 'unpatched'} | uHas ${matU.get(m)?.uHas.value}`); }); });
         return '\n\nLIT FABRICS (' + out.length + '):\n' + out.join('\n');
       };
       const report = () => head.join('\n') + lit() + '\n\nMODELS (' + (window.__modelLog || []).length + '):\n' + (window.__modelLog || []).map(m => `${m.url} | ${m.bytes} B | etag ${m.etag} | modified ${m.lastModified} | age ${m.age} | ${m.cache} ${m.via} | ${m.cacheControl}`).join('\n');
