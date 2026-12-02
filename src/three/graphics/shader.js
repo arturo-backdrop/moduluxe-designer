@@ -48,6 +48,8 @@ const FRAGMENT_BODY = `vec3 gfxCol = vec3(0.0); float gfxA = 0.0;
 
 // A lit fabric (a lightbox) shows the image as light, not just as colour: the image replaces its glow where it covers it.
 const FRAGMENT_EMISSIVE = 'totalEmissiveRadiance = mix(totalEmissiveRadiance, gfxCol * uGlow, gfxA * step(0.5, uGlow));';
+// ...and it is shown exactly as uploaded: after tone mapping the lit pixels go back to the image's own colour, because ACES washed light saturated colours out.
+const FRAGMENT_EXACT = '#include <colorspace_fragment>\ngl_FragColor.rgb = mix(gl_FragColor.rgb, linearToOutputTexel(vec4(gfxCol, 1.0)).rgb, gfxA * step(0.5, uGlow));';
 export const LIT_GLOW = 0.9;
 
 /** Add the graphic to a fabric material. `meshToCont` takes mesh space to the container's. */
@@ -60,7 +62,7 @@ export function patchMaterial(mat, meshToCont) {
     uMeshToCont: { value: meshToCont },
   };
   matU.set(mat, u);
-  mat.customProgramCacheKey = () => 'moduluxe-panel-gfx6';
+  mat.customProgramCacheKey = () => 'moduluxe-panel-gfx7';
   mat.onBeforeCompile = (sh) => {
     Object.assign(sh.uniforms, u);
     sh.vertexShader = sh.vertexShader
@@ -69,7 +71,8 @@ export function patchMaterial(mat, meshToCont) {
     sh.fragmentShader = sh.fragmentShader
       .replace('#include <common>', `#include <common>\n${FRAGMENT_DECLARATIONS}`)
       .replace('#include <map_fragment>', `#include <map_fragment>\n${FRAGMENT_BODY}`)
-      .replace('#include <emissivemap_fragment>', `#include <emissivemap_fragment>\n${FRAGMENT_EMISSIVE}`);
+      .replace('#include <emissivemap_fragment>', `#include <emissivemap_fragment>\n${FRAGMENT_EMISSIVE}`)
+      .replace('#include <colorspace_fragment>', FRAGMENT_EXACT);
   };
   mat.needsUpdate = true;
 }
