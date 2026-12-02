@@ -130,12 +130,14 @@ function applyPaintColor(root, color) {
     const mats = Array.isArray(c.material) ? c.material : [c.material];
     mats.forEach(m => { if (m.name) allMatNames.add(m.name); });
   });
-  const hasPaint = allMatNames.has(PAINT_MAT);
+  // The fabric is `paint_color`; a lightbox has none and its lit fabric is `emissive_color`. Only that material is painted:
+  // the rest (TV, shelf, aluminum) keeps the color it has in the GLB. A model with neither is painted whole, as before.
+  const paintName = allMatNames.has(PAINT_MAT) ? PAINT_MAT : allMatNames.has(EMISSIVE_MAT) ? EMISSIVE_MAT : null;
   root.traverse(c => {
     if (!c.isMesh || !c.material) return;
     const mats = Array.isArray(c.material) ? c.material : [c.material];
     mats.forEach(mat => {
-      if (hasPaint && mat.name !== PAINT_MAT) return;
+      if (paintName && mat.name !== paintName) return;
       const enhanced = new THREE.MeshStandardMaterial({
         name: mat.name, color: paintColor,
         roughness: 0.55, metalness: 0.05, envMapIntensity: 1.2,
