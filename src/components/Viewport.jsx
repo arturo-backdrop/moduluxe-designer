@@ -109,9 +109,9 @@ const EMISSIVE_MAT = 'emissive_color';
 
 // ── Emissive shaders ─────────────────────────────────────
 const EMISSIVE_VERT = `varying vec2 vUv; void main(){ vUv=uv; gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.0); }`;
-const EMISSIVE_FRAG = `uniform vec3 uColor; uniform float uFalloff; uniform float uOpacity; varying vec2 vUv;
+const EMISSIVE_FRAG = `uniform vec3 uColor, uColor2; uniform float uFalloff; uniform float uOpacity; varying vec2 vUv;
   void main(){ vec2 d=(vUv-0.5)*2.0; float dist=length(d);
-  float a=pow(clamp(1.0-dist,0.0,1.0),uFalloff); gl_FragColor=vec4(uColor,a*uOpacity); }`;
+  float a=pow(clamp(1.0-dist,0.0,1.0),uFalloff); gl_FragColor=vec4(mix(uColor,uColor2,smoothstep(0.42,0.58,vUv.y)),a*uOpacity); }`;     // the floor plane lies with its +y towards the container's back: the front half takes the front colour
 
 // The bloom of a lit fabric: a plane just behind its fabric, brightest at the fabric's edge and fading outward (`sd` is the distance to the fabric's outline, in metres).
 // Normal blending, not additive: light added over a near-white background would not show.
@@ -2139,12 +2139,13 @@ export default function Viewport({ config, floorSize, sceneItems, onSceneItemsCh
             .map(p => p.clone().sub(new THREE.Vector2(bcx, bcy)));
           const polyU = Array.from({ length: 8 }, (_, k) => poly[Math.min(k, poly.length - 1)].clone());
           const spread = ch * EM_BLOOM_SPREAD, margin = spread * 4.5;
-          glowPoints.forEach(gp => {
+          glowPoints.forEach(gp => ['front', 'back'].forEach(sideName => {     // a plane per side: each is seen only from its side and glows with that side's image
             const haloMat = new THREE.ShaderMaterial({
               vertexShader: EMISSIVE_VERT,
               fragmentShader: HALO_FRAG,
+              side: sideName === 'back' ? THREE.BackSide : THREE.FrontSide,
               uniforms: {
-                uColor:   { value: (container.userData.glowTint || emColor).clone() },
+                uColor:   { value: (container.userData.glowTint?.[sideName] || emColor).clone() },
                 uOpacity: { value: EM_BLOOM_OPACITY },
                 uSpread:  { value: spread },
                 uPoly:    { value: polyU },
@@ -2158,11 +2159,12 @@ export default function Viewport({ config, floorSize, sceneItems, onSceneItemsCh
             halo.position.set(bcx, bcy, gp.z + 0.01);
             halo.scale.set(cw + 2 * margin, ch + 2 * margin, 1);
             halo.userData.isEmissivePlane = true;
+            halo.userData.glowSide = sideName;
             halo.userData.baseGlow = emColor.clone();
             halo.userData.isMeta = true;
             halo.renderOrder = 1;
             container.add(halo);
-          });
+          }));
 
           // ── Floor glow plane(s) — at Y=0.01 below each glow point ──
           glowPoints.forEach(gp => {
@@ -2170,7 +2172,8 @@ export default function Viewport({ config, floorSize, sceneItems, onSceneItemsCh
               vertexShader: EMISSIVE_VERT,
               fragmentShader: EMISSIVE_FRAG,
               uniforms: {
-                uColor:   { value: (container.userData.glowTint || emColor).clone() },
+                uColor:   { value: (container.userData.glowTint?.front || emColor).clone() },
+                uColor2:  { value: (container.userData.glowTint?.back || emColor).clone() },
                 uFalloff: { value: EM_FLOOR_FALLOFF },
                 uOpacity: { value: EM_FLOOR_OPACITY },
               },
@@ -2184,6 +2187,7 @@ export default function Viewport({ config, floorSize, sceneItems, onSceneItemsCh
             floorGlow.scale.set(w * EM_FLOOR_SCALE, w * EM_FLOOR_SCALE, 1);
             floorGlow.userData.isEmissivePlane = true;
             floorGlow.userData.baseGlow = emColor.clone();
+            floorGlow.userData.glowSide = 'floor';
             floorGlow.userData.isMeta = true;
             floorGlow.renderOrder = 2;
             container.add(floorGlow);
