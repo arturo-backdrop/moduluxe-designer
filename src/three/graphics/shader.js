@@ -20,7 +20,8 @@ uniform sampler2D uGfx;
 uniform float uHas, uOpacity, uReveal, uStripW, uS0, uHalfW, uMid;
 uniform vec2 uCenter, uSize;
 uniform vec3 uN, uAxis, uCenterP, uUp;
-uniform float uVOff, uRot, uGlow;`;
+uniform float uVOff, uRot, uGlow;
+uniform vec3 uBoxMin, uBoxMax;`;
 
 const FRAGMENT_BODY = `vec3 gfxCol = vec3(0.0); float gfxA = 0.0;
 {
@@ -49,7 +50,27 @@ const FRAGMENT_BODY = `vec3 gfxCol = vec3(0.0); float gfxA = 0.0;
 // A lit fabric (a lightbox) shows the image as light, not just as colour: the image replaces its glow where it covers it.
 const FRAGMENT_EMISSIVE = 'totalEmissiveRadiance = mix(totalEmissiveRadiance, gfxCol * uGlow, gfxA * step(0.5, uGlow));';
 // ...and it is shown exactly as uploaded: after tone mapping the lit pixels go back to the image's own colour, because ACES washed light saturated colours out.
-const FRAGMENT_EXACT = '#include <colorspace_fragment>\ngl_FragColor.rgb = mix(gl_FragColor.rgb, linearToOutputTexel(vec4(gfxCol, 1.0)).rgb, gfxA * step(0.5, uGlow));';
+// A lit fabric is lit from its edges: a soft band along them goes a little lighter and the middle a little deeper.
+// The band is measured from the box of the face (`uBoxMin`/`uBoxMax`, container space) along its two in-plane axes.
+export const EDGE_WIDTH = 0.10;                       // of the face's shorter side
+export const EDGE_LIGHT = 0.16;                       // how far the band goes toward white
+export const CENTER_DARK = 0.03;                      // how much the middle is deepened
+const FRAGMENT_EXACT = `#include <colorspace_fragment>
+gl_FragColor.rgb = mix(gl_FragColor.rgb, linearToOutputTexel(vec4(gfxCol, 1.0)).rgb, gfxA * step(0.5, uGlow));
+{
+  vec3 bs = uBoxMax - uBoxMin, inPlane = step(vec3(0.03), bs);
+  vec3 dd = mix(vec3(1e9), min(vGfxPos - uBoxMin, uBoxMax - vGfxPos), inPlane), sz = mix(vec3(1e9), bs, inPlane);
+  float w = min(sz.x, min(sz.y, sz.z)) * ${EDGE_WIDTH.toFixed(3)};
+  float edge = 1.0 - smoothstep(0.0, w, min(dd.x, min(dd.y, dd.z))); edge *= edge;
+  float lit = step(0.5, uGlow) * step(uBoxMin.x, uBoxMax.x);
+  gl_FragColor.rgb = mix(gl_FragColor.rgb * (1.0 - ${CENTER_DARK.toFixed(3)} * (1.0 - edge)), vec3(1.0), ${EDGE_LIGHT.toFixed(3)} * edge) * lit + gl_FragColor.rgb * (1.0 - lit);
+}`;
+
+/** Make the box of a lit face known to its shader (several meshes can share a material: the box grows). */
+export function growBox(mat, box) {
+  const u = matU.get(mat); if (!u) return;
+  u.uBoxMin.value.min(box.min); u.uBoxMax.value.max(box.max);
+}
 export const LIT_GLOW = 0.9;
 
 /** Add the graphic to a fabric material. `meshToCont` takes mesh space to the container's. */
@@ -59,10 +80,10 @@ export function patchMaterial(mat, meshToCont) {
     uCenter: { value: new THREE.Vector2() }, uSize: { value: new THREE.Vector2(1, 1) },
     uS0: { value: 0 }, uHalfW: { value: 0.5 }, uMid: { value: -1e9 },
     uUp: { value: new THREE.Vector3(0, 1, 0) }, uVOff: { value: 0 }, uRot: { value: 0 }, uGlow: { value: mat.name === EMISSIVE_MAT ? LIT_GLOW : 0 }, uN: { value: new THREE.Vector3(0, 0, 1) }, uAxis: { value: new THREE.Vector3(1, 0, 0) }, uCenterP: { value: new THREE.Vector3() },
-    uMeshToCont: { value: meshToCont },
+    uMeshToCont: { value: meshToCont }, uBoxMin: { value: new THREE.Vector3(1e9, 1e9, 1e9) }, uBoxMax: { value: new THREE.Vector3(-1e9, -1e9, -1e9) },
   };
   matU.set(mat, u);
-  mat.customProgramCacheKey = () => 'moduluxe-panel-gfx7';
+  mat.customProgramCacheKey = () => 'moduluxe-panel-gfx8';
   mat.onBeforeCompile = (sh) => {
     Object.assign(sh.uniforms, u);
     sh.vertexShader = sh.vertexShader
