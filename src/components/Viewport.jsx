@@ -110,15 +110,21 @@ const EMISSIVE_MAT = 'emissive_color';
 // ── Emissive shaders ─────────────────────────────────────
 const EMISSIVE_VERT = `varying vec2 vUv; void main(){ vUv=uv; gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.0); }`;
 const EMISSIVE_FRAG = `uniform vec3 uColor; uniform float uFalloff; uniform float uOpacity; varying vec2 vUv;
-  void main(){ vec2 d=(vUv-0.5)*2.0; d.y*=0.75; float dist=length(d);
+  void main(){ vec2 d=(vUv-0.5)*2.0; float dist=length(d);
   float a=pow(clamp(1.0-dist,0.0,1.0),uFalloff); gl_FragColor=vec4(uColor,a*uOpacity); }`;
+
+// The bloom of a lit fabric: a plane just behind its fabric, brightest at the fabric's edge and fading outward (`sd` is the distance to the fabric's outline, in metres).
+// Normal blending, not additive: light added over a near-white background would not show.
+const HALO_FRAG = `uniform vec3 uColor; uniform float uOpacity, uSpread; uniform vec2 uHalf, uPlane; varying vec2 vUv;
+  void main(){ vec2 p=(vUv-0.5)*uPlane; float sd=length(max(abs(p)-uHalf,0.0));
+  float a=uOpacity*exp(-sd/uSpread); vec2 e=abs(vUv-0.5)*2.0; a*=1.0-smoothstep(0.7,1.0,max(e.x,e.y));
+  gl_FragColor=vec4(pow(uColor,vec3(1.0/2.2)),a); }`;
 
 // Emissive config
 const EM_INTENSITY = 4.0;
-const EM_HALO_OPACITY = 0.35;
-const EM_HALO_FALLOFF = 2.5;
-const EM_HALO_SCALE   = 1.6;
-const EM_FLOOR_OPACITY = 0.15;
+const EM_BLOOM_OPACITY = 0.6;      // at the fabric's edge
+const EM_BLOOM_SPREAD  = 0.12;     // how far it reaches, as a fraction of the fabric's height
+const EM_FLOOR_OPACITY = 0.55;
 const EM_FLOOR_FALLOFF = 1.5;
 const EM_FLOOR_SCALE   = 2.5;
 
@@ -2109,23 +2115,30 @@ export default function Viewport({ config, floorSize, sceneItems, onSceneItemsCh
             ? container.userData.emissiveGlowPoints
             : [{ x: localPos.x, y: localPos.y, z: localPos.z }];
 
+          // The fabric's outline in container space (a rotated container must not swap its width and depth)
+          const toCont = new THREE.Matrix4().copy(container.matrixWorld).invert().multiply(child.matrixWorld);
+          child.geometry.computeBoundingBox();
+          const cb = child.geometry.boundingBox.clone().applyMatrix4(toCont), cw = cb.max.x - cb.min.x, ch = cb.max.y - cb.min.y;
+          const spread = ch * EM_BLOOM_SPREAD, margin = spread * 4.5;
           glowPoints.forEach(gp => {
             const haloMat = new THREE.ShaderMaterial({
               vertexShader: EMISSIVE_VERT,
-              fragmentShader: EMISSIVE_FRAG,
+              fragmentShader: HALO_FRAG,
               uniforms: {
-                uColor:   { value: emColor.clone() },
-                uFalloff: { value: EM_HALO_FALLOFF },
-                uOpacity: { value: EM_HALO_OPACITY },
+                uColor:   { value: (container.userData.glowTint || emColor).clone() },
+                uOpacity: { value: EM_BLOOM_OPACITY },
+                uSpread:  { value: spread },
+                uHalf:    { value: new THREE.Vector2(cw / 2, ch / 2) },
+                uPlane:   { value: new THREE.Vector2(cw + 2 * margin, ch + 2 * margin) },
               },
               transparent: true,
-              blending: THREE.AdditiveBlending,
               depthWrite: false,
             });
             const halo = new THREE.Mesh(new THREE.PlaneGeometry(1, 1), haloMat);
-            halo.position.set(gp.x, gp.y, gp.z + 0.01);
-            halo.scale.set(w * EM_HALO_SCALE * 1.5, h * EM_HALO_SCALE * 1.2, 1);
+            halo.position.set(gp.x, (cb.min.y + cb.max.y) / 2, gp.z + 0.01);
+            halo.scale.set(cw + 2 * margin, ch + 2 * margin, 1);
             halo.userData.isEmissivePlane = true;
+            halo.userData.baseGlow = emColor.clone();
             halo.userData.isMeta = true;
             halo.renderOrder = 1;
             container.add(halo);
@@ -2137,7 +2150,7 @@ export default function Viewport({ config, floorSize, sceneItems, onSceneItemsCh
               vertexShader: EMISSIVE_VERT,
               fragmentShader: EMISSIVE_FRAG,
               uniforms: {
-                uColor:   { value: emColor.clone() },
+                uColor:   { value: (container.userData.glowTint || emColor).clone() },
                 uFalloff: { value: EM_FLOOR_FALLOFF },
                 uOpacity: { value: EM_FLOOR_OPACITY },
               },
@@ -2150,6 +2163,7 @@ export default function Viewport({ config, floorSize, sceneItems, onSceneItemsCh
             floorGlow.position.set(gp.x, 0.01, gp.z);
             floorGlow.scale.set(w * EM_FLOOR_SCALE, w * EM_FLOOR_SCALE, 1);
             floorGlow.userData.isEmissivePlane = true;
+            floorGlow.userData.baseGlow = emColor.clone();
             floorGlow.userData.isMeta = true;
             floorGlow.renderOrder = 2;
             container.add(floorGlow);

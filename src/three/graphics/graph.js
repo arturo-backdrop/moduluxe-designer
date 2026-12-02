@@ -2,7 +2,7 @@
 import { MIN_FACE, faceKey, splitKey, baseFace } from './common.js';
 import { faceGeo } from './faces.js';
 import { components, layout } from './layout.js';
-import { getImage } from './store.js';
+import { getImage, glowColorOf } from './store.js';
 import { matU, blankTex } from './shader.js';
 
 /**
@@ -47,7 +47,7 @@ const reveals = new WeakMap();                      // material -> { t0 } while 
 export function applyGraph(itemGroup, items, graph) {
   const g = graph || buildGraph(itemGroup, items), now = performance.now();
   for (const c of itemGroup.children) {
-    const uid = c.userData.uid, faces = c.userData.gfxFaces;
+    const uid = c.userData.uid, faces = c.userData.gfxFaces, tints = [];
     if (!uid || !c.userData.gfxEligible) continue;
     for (const [face, F] of Object.entries(faces)) {
       const key = faceKey(uid, face), set = g.setOfKey.get(key), gx = set && g.itemByUid.get(uid)?.gfx?.[face];
@@ -55,6 +55,7 @@ export function applyGraph(itemGroup, items, graph) {
       for (const mat of F.mats) {
         const u = matU.get(mat); if (!u) continue;
         if (!set || !im || !g.geo.get(key).hasFabric) { u.uHas.value = 0; u.uGfx.value = blankTex; reveals.delete(mat); continue; }
+        if (mat === F.mats[0]) { const gc = glowColorOf(gx.img); if (gc) tints.push(gc); }
         const prevTex = u.uGfx.value;
         u.uHas.value = 1; u.uGfx.value = im.tex; u.uS0.value = set.s0.get(key); u.uStripW.value = set.stripW;
         u.uVOff.value = g.geo.get(key).vOff; u.uRot.value = gx.rot || 0;
@@ -62,7 +63,14 @@ export function applyGraph(itemGroup, items, graph) {
         if (prevTex !== im.tex) { u.uReveal.value = 0; reveals.set(mat, { t0: now }); }
       }
     }
+    setGlowTint(c, tints);
   }
+}
+/** A lit fabric (a lightbox) glows with the colour of its images: the average of its faces' images, or its own colour with none. */
+export function setGlowTint(container, colors) {
+  const tint = colors.length ? colors[0].clone().setRGB(colors.reduce((a, k) => a + k.r, 0) / colors.length, colors.reduce((a, k) => a + k.g, 0) / colors.length, colors.reduce((a, k) => a + k.b, 0) / colors.length) : null;
+  container.userData.glowTint = tint;
+  container.traverse((o) => { if (o.userData.isEmissivePlane) o.material.uniforms.uColor.value.copy(tint || o.userData.baseGlow); });
 }
 /** Advance the "paint sweep" that plays when an image first lands. Returns true while animating. */
 export function tickGraphics(itemGroup, now) {

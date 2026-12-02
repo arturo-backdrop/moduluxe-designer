@@ -120,3 +120,19 @@ export async function clearSavedImages(keepIds = new Set()) {
     db.close();
   } catch (e) { /* nothing saved */ }
 }
+
+// ── glow color ───────────────────────────────────────────
+/** The color a lit fabric's halo takes from an image: its average, lifted so the glow stays readable (null: nothing to average). */
+export function glowColorOf(id) {
+  const im = images.get(id); if (!im) return null;
+  if (im.glow !== undefined) return im.glow;
+  const N = 12, c = document.createElement('canvas'); c.width = c.height = N;
+  const x = c.getContext('2d', { willReadFrequently: true }); x.drawImage(im.canvas, 0, 0, N, N);
+  const d = x.getImageData(0, 0, N, N).data; let r = 0, g = 0, b = 0, n = 0;
+  for (let i = 0; i < d.length; i += 4) { if (d[i + 3] < 8) continue; r += d[i]; g += d[i + 1]; b += d[i + 2]; n++; }
+  if (!n) return (im.glow = null);
+  const col = new THREE.Color().setRGB(r / n / 255, g / n / 255, b / n / 255, THREE.SRGBColorSpace), hsl = {};
+  col.getHSL(hsl, THREE.SRGBColorSpace);
+  col.setHSL(hsl.h, Math.min(1, hsl.s * 1.4 + 0.05), Math.min(0.65, Math.max(0.5, hsl.l)), THREE.SRGBColorSpace);
+  return (im.glow = col);
+}

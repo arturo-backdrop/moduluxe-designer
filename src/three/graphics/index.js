@@ -29,5 +29,5 @@ export { getImage, registerImage, ensureImages, clearSavedImages, onImagesChange
 export { ingestFile, ingestPdfPage, setMaxTexture } from './ingest.js';
 export { ensurePanel, isGraphicPanel } from './faces.js';
 export { hasFaceAbove } from './layout.js';
-export { buildGraph, applyGraph, tickGraphics, graphSignature } from './graph.js';
+export { buildGraph, applyGraph, tickGraphics, graphSignature, setGlowTint } from './graph.js';
 export { opEnsureSet, opCleanup, opDetach, opAdd, opAssignImage, opUpdate, opRefit, opRotate, opClearImage, canAdd } from './ops.js';
