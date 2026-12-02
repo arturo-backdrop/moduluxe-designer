@@ -52,8 +52,8 @@ const FRAGMENT_EMISSIVE = 'totalEmissiveRadiance = mix(totalEmissiveRadiance, gf
 // ...and it is shown exactly as uploaded: after tone mapping the lit pixels go back to the image's own colour, because ACES washed light saturated colours out.
 // A lit fabric is lit from its edges: a soft band along them goes a little lighter and the middle a little deeper.
 // The band is measured from the box of the face (`uBoxMin`/`uBoxMax`, container space) along its two in-plane axes.
-export const EDGE_WIDTH = 0.10;                       // of the face's shorter side
-export const EDGE_LIGHT = 0.16;                       // how far the band goes toward white
+export const EDGE_WIDTH = 0.14;                       // of the face's shorter side
+export const EDGE_LIGHT = 0.32;                       // how far the band goes toward white
 export const CENTER_DARK = 0.03;                      // how much the middle is deepened
 const FRAGMENT_EXACT = `#include <colorspace_fragment>
 gl_FragColor.rgb = mix(gl_FragColor.rgb, linearToOutputTexel(vec4(gfxCol, 1.0)).rgb, gfxA * step(0.5, uGlow));
