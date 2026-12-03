@@ -208,14 +208,14 @@ export default function GraphicEditor({ engRef, items, edit, msg, onSelectKey, o
   const refit = (fit) => onApply((prev) => opRefit(prev, set, fit));
 
   return (
-    <section className={styles.root} aria-label="Panel graphic">
+    <section className={styles.root} aria-label="Your graphic">
       <header className={styles.head}>
         <div className={styles.headTop}>
           <button type="button" className={styles.back} onClick={onDone}><Chevron />Back to catalog</button>
           <span className={styles.tag}>Graphic {Math.max(1, setNo(set))}</span>
         </div>
         <div className={styles.headMain}>
-          <h1>Panel graphic</h1>
+          <h1>Your graphic</h1>
           <p>{set.keys.length} panel{set.keys.length === 1 ? '' : 's'}</p>
         </div>
       </header>
