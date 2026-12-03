@@ -6,6 +6,7 @@ import {
 } from '../three/graphics/index.js';
 
 const IN = 0.0254;
+const Chevron = () => <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M15 5l-7 7 7 7" /></svg>;
 const clamp = (v, a, b) => Math.min(b, Math.max(a, v));
 const fmtFtIn = (m) => {
   const inches = m / IN, ft = Math.floor(inches / 12 + 1e-6), r = inches - ft * 12;
@@ -133,7 +134,7 @@ export default function GraphicEditor({ engRef, items, edit, msg, onSelectKey, o
       for (const [hx, hy] of [[ir.x, ir.y], [ir.x + ir.w, ir.y], [ir.x + ir.w, ir.y + ir.h], [ir.x, ir.y + ir.h]]) {
         c.fillStyle = '#fff'; c.strokeStyle = '#b48b31'; c.lineWidth = 2; c.beginPath(); c.arc(hx, hy, 6, 0, Math.PI * 2); c.fill(); c.stroke();
       }
-    } else { c.fillStyle = '#8b8678'; c.font = '12px Figtree,system-ui,sans-serif'; c.textAlign = 'center'; c.textBaseline = 'middle'; c.fillText('No image on this graphic yet', cw / 2, ch - 10); }
+    } else { c.fillStyle = '#8b8678'; c.font = '12px Figtree,system-ui,sans-serif'; c.textAlign = 'center'; c.textBaseline = 'middle'; c.fillText(set.keys.every((q) => !graph.geo.get(q).hasFabric) ? 'Nothing can be shown on this side' : 'No image on this graphic yet', cw / 2, ch - 10); }
     dragRef.current = dragRef.current || {};
     dragRef.current.geom = { k, x0, y0, ir, cx: mx(g.cx), cy: my(cy), badges };
   }, [set, graph, img, hoverKey]);
@@ -188,17 +189,37 @@ export default function GraphicEditor({ engRef, items, edit, msg, onSelectKey, o
     x.imageSmoothingQuality = 'high'; x.drawImage(img.canvas, (cv.width - w) / 2, (cv.height - h) / 2, w, h);
   }, [img]);
 
-  if (!set) return <div className={styles.root}><div className={styles.scroll}><button className={styles.back} onClick={onDone}>&larr; Back to catalog</button></div></div>;
+  if (!set) return <div className={styles.root}><header className={styles.head}><button type="button" className={styles.back} onClick={onDone}><Chevron />Back to catalog</button></header></div>;
   const g = set.g, ox = (g.cx - set.stripW / 2) / IN, oy = g.oy / IN;
   const backs = set.keys.map((k, i) => (baseFace(splitKey(k).face) !== baseFace(face) ? i + 1 : 0)).filter(Boolean);
+  const all = blocked.length === set.keys.length;
+  const pl = (n) => (n > 1 ? 's' : '');
+  const offMsg = blockedOff.length === set.keys.length
+    ? 'The back panel is off, so the graphic has nowhere to show. Turn it on to see it.'
+    : `Panel${pl(blockedOff.length)} ${nums(blockedOff)} ${blockedOff.length > 1 ? 'have' : 'has'} the back panel off, so ${blockedOff.length > 1 ? 'they stay' : 'it stays'} blank.`;
+  const noneMsg = blockedNone.length === set.keys.length
+    ? 'This model has no fabric here (a door leaf, for example), so the graphic stays blank.'
+    : `Panel${pl(blockedNone.length)} ${nums(blockedNone)} ${blockedNone.length > 1 ? 'have' : 'has'} no fabric on this side (for example a door), so ${blockedNone.length > 1 ? 'they stay' : 'it stays'} blank.`;
+  const fileInput = (
+    <input id="gfx-file" className={styles.fileIn} type="file" accept="image/png,image/jpeg,image/webp,image/gif,image/avif,image/svg+xml,application/pdf,.png,.jpg,.jpeg,.webp,.gif,.avif,.svg,.pdf"
+      onChange={(e) => { const f = e.target.files && e.target.files[0]; if (f) handleFile(f); e.target.value = ''; }} />
+  );
+  const refit = (fit) => onApply((prev) => opRefit(prev, set, fit));
 
   return (
     <section className={styles.root} aria-label="Panel graphic">
-      <div className={styles.scroll}>
-        <button type="button" className={styles.back} onClick={onDone}>&larr; Back to catalog</button>
-        <h1 className={styles.title}>Panel graphic</h1>
-        <p className={styles.sub}>Graphic {Math.max(1, setNo(set))} · {set.keys.length} panel{set.keys.length === 1 ? '' : 's'} · {fmtFtIn(set.stripW)} wide</p>
+      <header className={styles.head}>
+        <div className={styles.headTop}>
+          <button type="button" className={styles.back} onClick={onDone}><Chevron />Back to catalog</button>
+          <span className={styles.tag}>Graphic {Math.max(1, setNo(set))}</span>
+        </div>
+        <div className={styles.headMain}>
+          <h1>Panel graphic</h1>
+          <p>{set.keys.length} panel{set.keys.length === 1 ? '' : 's'}</p>
+        </div>
+      </header>
 
+      <div className={styles.scroll}>
         {hasOther && (
           <div className={styles.seg} role="group" aria-label="Side of the module">
             {faceList.map((f) => (
@@ -206,7 +227,7 @@ export default function GraphicEditor({ engRef, items, edit, msg, onSelectKey, o
             ))}
           </div>
         )}
-        <p className={styles.cap}>{backs.length ? `Panel${backs.length > 1 ? 's' : ''} ${backs.join(', ')} use${backs.length > 1 ? '' : 's'} another side of the module.` : `Editing the ${FACE_LABEL[baseFace(face)].toLowerCase()} of the module you selected.`}</p>
+        {backs.length > 0 && <p className={styles.cap}>{`Panel${pl(backs.length)} ${backs.join(', ')} use${backs.length > 1 ? '' : 's'} another side of the module.`}</p>}
 
         {sideSets.length > 1 && (
           <div className={styles.chips} aria-label="Graphics on this side">
@@ -220,63 +241,91 @@ export default function GraphicEditor({ engRef, items, edit, msg, onSelectKey, o
 
         {blocked.length > 0 && (
           <div className={styles.notice} role="status">
-            {blockedOff.length > 0 && <p>{blockedOff.length === set.keys.length ? 'There is no fabric on this side: the back panel is off.' : `Panel${blockedOff.length > 1 ? 's' : ''} ${nums(blockedOff)} ${blockedOff.length > 1 ? 'have' : 'has'} the back panel off, so ${blockedOff.length > 1 ? 'they stay' : 'it stays'} blank.`}</p>}
-            {blockedNone.length > 0 && <p>{blockedNone.length === set.keys.length ? 'This model has no fabric on this side.' : `Panel${blockedNone.length > 1 ? 's' : ''} ${nums(blockedNone)} ${blockedNone.length > 1 ? 'have' : 'has'} no fabric on this side (for example a door), so ${blockedNone.length > 1 ? 'they stay' : 'it stays'} blank.`}</p>}
-            {blockedOff.length > 0 && <button type="button" className={`${styles.btn} ${styles.small}`} onClick={turnOnBack}>Turn on back panel</button>}
+            <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3.5 2.8 19.5h18.4L12 3.5z" /><path d="M12 10v4.5M12 17.4v.1" /></svg>
+            <div className={styles.noticeBody}>
+              <div className={styles.noticeText}>
+                <b>{all ? 'No fabric on this side' : 'Some panels stay blank'}</b>
+                {blockedOff.length > 0 && <p>{offMsg}</p>}
+                {blockedNone.length > 0 && <p>{noneMsg}</p>}
+              </div>
+              {blockedOff.length > 0 && <button type="button" onClick={turnOnBack}>Turn on back panel</button>}
+            </div>
           </div>
         )}
 
-        <div className={styles.h2}><h2>Unrolled view</h2><span>as seen from this side</span></div>
-        <div className={styles.stripWrap}>
-          <canvas ref={stripRef} className={styles.strip} onPointerDown={onDown} onPointerMove={onMove} onPointerUp={onUp} onPointerCancel={onUp} onPointerLeave={() => setHoverKey(null)} aria-label="The graphic laid out flat across the numbered panels" />
-          <div className={`${styles.toast} ${toast.on ? styles.on : ''}`} role="status">{toast.text}</div>
+        <div className={styles.sec}>
+          <h2 className={styles.h2}>Unrolled view</h2>
+          <div className={styles.card}>
+            <div className={styles.stripWrap}>
+              <canvas ref={stripRef} className={styles.strip} onPointerDown={onDown} onPointerMove={onMove} onPointerUp={onUp} onPointerCancel={onUp} onPointerLeave={() => setHoverKey(null)} aria-label="The graphic laid out flat across the numbered panels" />
+              <div className={`${styles.toast} ${toast.on ? styles.on : ''}`} role="status">{toast.text}</div>
+            </div>
+            <div className={styles.tips}>
+              <div><span className={styles.dotPlus}>+</span><span>In the 3D view, click <b>+</b> to add a neighbor panel.</span></div>
+              <div><span className={styles.dotNum}>2</span><span>Click a <b>number</b> to take that panel out of the graphic.</span></div>
+              {img && <div><span className={styles.dotMove}><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3v18M3 12h18M12 3l-3 3M12 3l3 3M12 21l-3-3M12 21l3-3M3 12l3-3M3 12l3 3M21 12l-3-3M21 12l-3 3" /></svg></span><span>Drag the image to move it, drag a corner to resize.</span></div>}
+            </div>
+          </div>
         </div>
-        <p className={styles.hint}>Drag the graphic here or on the panels. Drag a corner to resize. Click a + to add a neighbor, or a number (it turns into an ×) to take that panel out of the graphic.</p>
 
-        <div className={`${styles.drop} ${over ? styles.over : ''}`}
+        <div className={`${styles.imgCard} ${over ? styles.over : ''}`}
           onDragOver={(e) => { e.preventDefault(); setOver(true); }} onDragLeave={() => setOver(false)}
           onDrop={(e) => { e.preventDefault(); setOver(false); const f = e.dataTransfer.files && e.dataTransfer.files[0]; if (f) handleFile(f); }}>
-          <input id="gfx-file" type="file" accept="image/png,image/jpeg,image/webp,image/gif,image/avif,image/svg+xml,application/pdf,.png,.jpg,.jpeg,.webp,.gif,.avif,.svg,.pdf"
-            onChange={(e) => { const f = e.target.files && e.target.files[0]; if (f) handleFile(f); e.target.value = ''; }} />
-          <label htmlFor="gfx-file">
-            <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 16V4M7 9l5-5 5 5M4 16v3a1 1 0 0 0 1 1h14a1 1 0 0 0 1-1v-3" /></svg>
-            <div><b>Upload graphic</b> or drop it here</div>
-            <span>PNG, JPG, WebP, SVG or PDF · up to 40 MB</span>
-          </label>
-          {busy && <div className={styles.busy} aria-live="polite"><div className={styles.bar}><i /></div><span>{busy}</span></div>}
-        </div>
-        {error && <p className={styles.err} role="alert">{error}</p>}
-
-        {img && (
-          <div className={styles.controls}>
-            <div className={styles.file}>
-              <canvas ref={thumbRef} className={styles.thumb} width={104} height={80} />
-              <div className={styles.fmeta}><div className={styles.fname}>{img.name}</div><div className={styles.fsub}>{({ raster: 'Image', svg: 'SVG', pdf: 'PDF' })[img.kind] || 'Image'}</div></div>
-              <button type="button" className={styles.iconBtn} aria-label="Remove graphic" onClick={() => onApply((prev) => opClearImage(prev, set))}><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 5l14 14M19 5L5 19" /></svg></button>
-            </div>
-            {img.pdf && img.pdf.numPages > 1 && (
-              <div className={styles.row}><label htmlFor="gfx-page">PDF page</label>
+          <div className={styles.imgTop}>
+            <h2 className={styles.h2}>Image</h2>
+            {!img ? (
+              <div className={styles.drop}>
+                <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 16V4M7 9l5-5 5 5M4 16v3a1 1 0 0 0 1 1h14a1 1 0 0 0 1-1v-3" /></svg>
+                <div className={styles.dropTitle}>Drop your graphic here</div>
+                <span>PNG, JPG, WebP, SVG or PDF · up to 40 MB</span>
+                {fileInput}
+                <label htmlFor="gfx-file" className={styles.upload}>Upload graphic</label>
+              </div>
+            ) : (
+              <div className={styles.file}>
+                <canvas ref={thumbRef} className={styles.thumb} width={112} height={88} />
+                <div className={styles.fmeta}><div className={styles.fname}>{img.name}</div><div className={styles.fsub}>{({ raster: 'Image', svg: 'SVG', pdf: 'PDF' })[img.kind] || 'Image'}</div></div>
+                {fileInput}
+                <label htmlFor="gfx-file" className={styles.replace}>Replace</label>
+                <button type="button" className={styles.iconBtn} aria-label="Remove graphic" onClick={() => onApply((prev) => opClearImage(prev, set))}><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 5l14 14M19 5L5 19" /></svg></button>
+              </div>
+            )}
+            {img && img.pdf && img.pdf.numPages > 1 && (
+              <div className={styles.page}><label htmlFor="gfx-page">PDF page</label>
                 <select id="gfx-page" value={img.pdf.page} onChange={changePage}>{Array.from({ length: img.pdf.numPages }, (_, i) => <option key={i} value={i + 1}>Page {i + 1} of {img.pdf.numPages}</option>)}</select>
               </div>
             )}
-            <div className={styles.row}><span>Sizing</span>
-              <div className={`${styles.seg} ${styles.sm}`} role="group" aria-label="Sizing">
-                <button type="button" aria-pressed={g.fit === 'fill'} onClick={() => onApply((prev) => opRefit(prev, set, 'fill'))}>Fill panels</button>
-                <button type="button" aria-pressed={g.fit === 'fit'} onClick={() => onApply((prev) => opRefit(prev, set, 'fit'))}>Fit inside</button>
+            {error && <p className={styles.err} role="alert">{error}</p>}
+          </div>
+
+          {img && (
+            <div className={styles.adjust}>
+              <div className={styles.adjHead}>
+                <h2 className={styles.h2}>Adjust</h2>
+                <button type="button" className={styles.link} onClick={() => onApply((prev) => opRefit(opUpdate(prev, set, { scale: 1, cx: set.stripW / 2, oy: 0 }), set, 'fill'))}>Reset</button>
+              </div>
+              <div className={styles.box}>
+                <div className={styles.line}><span>Placement</span>
+                  <div className={styles.tools}>
+                    <button type="button" className={styles.tool} title="Fill the panels (crops the edges)" aria-label="Fill the panels" onClick={() => refit('fill')}><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="6" width="18" height="12" rx="2" /><path d="M3 10h18M3 14h18" strokeOpacity=".35" /></svg></button>
+                    <button type="button" className={styles.tool} title="Fit the whole image" aria-label="Fit the whole image" onClick={() => refit('fit')}><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="6" width="18" height="12" rx="2" strokeOpacity=".45" /><rect x="8" y="8.5" width="8" height="7" rx="1" /></svg></button>
+                    <button type="button" className={styles.tool} title="Center the image" aria-label="Center the image" onClick={() => onApply((prev) => opUpdate(prev, set, { cx: set.stripW / 2, oy: 0 }))}><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="3" /><path d="M12 3v4M12 17v4M3 12h4M17 12h4" /></svg></button>
+                  </div>
+                </div>
+                <div className={styles.line}><span>Rotation</span>
+                  <button type="button" className={`${styles.tool} ${styles.wide}`} onClick={() => onApply((prev) => opRotate(prev, set))}><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M20 12a8 8 0 1 1-2.6-5.9M20 4v5h-5" /></svg>Rotate 90°{g.rot ? ` · now ${g.rot * 90}°` : ''}</button>
+                </div>
+                <div className={styles.sliders}>
+                  <div className={styles.sl}><label htmlFor="gfx-sc">Scale</label><input id="gfx-sc" type="range" min="20" max="400" step="1" value={Math.round(g.scale * 100)} onChange={(e) => { patch({ scale: clamp(+e.target.value / 100, 0.2, 4) }); }} onPointerUp={commit} onKeyUp={commit} /><output>{Math.round(g.scale * 100)}%</output></div>
+                  <div className={styles.sl}><label htmlFor="gfx-x">Left / right</label><input id="gfx-x" type="range" min="-160" max="160" step="0.1" value={ox.toFixed(1)} onChange={(e) => patch({ cx: set.stripW / 2 + +e.target.value * IN })} onPointerUp={commit} onKeyUp={commit} /><output>{ox.toFixed(1).replace(/\.0$/, '')} in</output></div>
+                  <div className={styles.sl}><label htmlFor="gfx-y">Up / down</label><input id="gfx-y" type="range" min="-100" max="100" step="0.1" value={oy.toFixed(1)} onChange={(e) => patch({ oy: +e.target.value * IN })} onPointerUp={commit} onKeyUp={commit} /><output>{oy.toFixed(1).replace(/\.0$/, '')} in</output></div>
+                </div>
               </div>
             </div>
-            <div className={styles.row}><span>Rotation</span>
-              <button type="button" className={styles.btn} onClick={() => onApply((prev) => opRotate(prev, set))}>Rotate 90°{g.rot ? ` · now ${g.rot * 90}°` : ''}</button>
-            </div>
-            <div className={styles.sl}><label htmlFor="gfx-sc">Scale</label><input id="gfx-sc" type="range" min="20" max="400" step="1" value={Math.round(g.scale * 100)} onChange={(e) => { patch({ scale: clamp(+e.target.value / 100, 0.2, 4) }); }} onPointerUp={commit} onKeyUp={commit} /><output>{Math.round(g.scale * 100)}%</output></div>
-            <div className={styles.sl}><label htmlFor="gfx-x">Left / right</label><input id="gfx-x" type="range" min="-160" max="160" step="0.1" value={ox.toFixed(1)} onChange={(e) => patch({ cx: set.stripW / 2 + +e.target.value * IN })} onPointerUp={commit} onKeyUp={commit} /><output>{ox.toFixed(1).replace(/\.0$/, '')} in</output></div>
-            <div className={styles.sl}><label htmlFor="gfx-y">Up / down</label><input id="gfx-y" type="range" min="-100" max="100" step="0.1" value={oy.toFixed(1)} onChange={(e) => patch({ oy: +e.target.value * IN })} onPointerUp={commit} onKeyUp={commit} /><output>{oy.toFixed(1).replace(/\.0$/, '')} in</output></div>
-            <div className={styles.btns}>
-              <button type="button" className={styles.btn} onClick={() => onApply((prev) => opUpdate(prev, set, { cx: set.stripW / 2, oy: 0 }))}>Center</button>
-              <button type="button" className={styles.btn} onClick={() => onApply((prev) => opRefit(opUpdate(prev, set, { scale: 1, cx: set.stripW / 2, oy: 0 }), set, 'fill'))}>Reset</button>
-            </div>
-          </div>
-        )}
+          )}
+
+          {busy && <div className={styles.busy} aria-live="polite"><div className={styles.bar}><i /></div><span>{busy}</span></div>}
+        </div>
       </div>
     </section>
   );
