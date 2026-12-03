@@ -38,24 +38,31 @@ const S = {
 };
 
 // ── Outline (view-space normal offset) ───────────────────────
-const OUTLINE_COLOR     = 0xffffff;
+const OUTLINE_COLOR     = 0xb48b31;   // brand gold: a white rim disappears on the light background
 const HOVER_DOT_COLOR   = 0xb48b31;
-const OUTLINE_THICKNESS = 0.004;
+const OUTLINE_THICKNESS = 3.5;      // px on screen, the same at any zoom
+const OUTLINE_RES = { value: new THREE.Vector2(window.innerWidth, window.innerHeight) };   // viewport size, shared by every outline
 const OUTLINE_XRAY_OPA  = 0.35;
+// Hover (what a click would select): a light tint over the whole model. Selection is the outline.
+const HOVER_TINT_COLOR  = 0xb48b31;
+const HOVER_TINT_OPA    = 0.18;
 
 function makeOutlineMat(depthTest, opacity) {
   return new THREE.ShaderMaterial({
     uniforms: {
-      col:   { value: new THREE.Color(OUTLINE_COLOR) },
+      col:   { value: new THREE.Color().setHex(OUTLINE_COLOR, THREE.LinearSRGBColorSpace) },   // raw shader output: keep the hex as is (no sRGB->linear darkening)
       thick: { value: OUTLINE_THICKNESS },
+      res:   OUTLINE_RES,
     },
     vertexShader: `
       uniform float thick;
+      uniform vec2 res;
       void main() {
         vec3 n = normalize(normalMatrix * normal);
-        vec4 p = modelViewMatrix * vec4(position, 1.0);
-        p.xy += n.xy * thick;
-        gl_Position = projectionMatrix * p;
+        vec4 clip = projectionMatrix * modelViewMatrix * vec4(position, 1.0);
+        vec2 d = (projectionMatrix * vec4(n, 0.0)).xy;
+        if (length(d) > 1e-5) clip.xy += normalize(d) * thick * 2.0 / res * clip.w;   // push the silhouette out by a few pixels
+        gl_Position = clip;
       }
     `,
     fragmentShader: `
@@ -64,7 +71,7 @@ function makeOutlineMat(depthTest, opacity) {
     `,
     side: THREE.BackSide, depthTest, depthWrite: false,
     transparent: opacity < 1,
-    stencilWrite: depthTest,
+    stencilWrite: true,          // both layers skip the model's own pixels: the x-ray layer used to veil the whole model in white
     stencilFunc: THREE.NotEqualStencilFunc, stencilRef: 1,
     stencilFail: THREE.KeepStencilOp, stencilZFail: THREE.KeepStencilOp, stencilZPass: THREE.KeepStencilOp,
   });
@@ -95,13 +102,25 @@ function attachOutlines(obj) {
     const xray = new THREE.Mesh(m.geometry, makeOutlineMat(false, OUTLINE_XRAY_OPA));
     xray.renderOrder = 3; xray.visible = false; xray.userData.isMeta = true; xray.userData.isXray = true;
     m.add(xray);
+
+    const tint = new THREE.Mesh(m.geometry, new THREE.MeshBasicMaterial({
+      color: HOVER_TINT_COLOR, transparent: true, opacity: HOVER_TINT_OPA, depthWrite: false,
+      depthFunc: THREE.LessEqualDepth, polygonOffset: true, polygonOffsetFactor: -1, polygonOffsetUnits: -1,
+    }));
+    tint.renderOrder = 4; tint.visible = false; tint.userData.isMeta = true; tint.userData.isHoverTint = true;
+    tint.raycast = () => {};
+    m.add(tint);
   });
 }
 
 function setOutlineVisible(container, v) {
   container.traverse(c => {
     if (c.userData.isOutline || c.userData.isXray) c.visible = v;
+    if (v && c.userData.isHoverTint) c.visible = false;     // selected: outline only
   });
+}
+function setHoverTint(container, v) {
+  container.traverse(c => { if (c.userData.isHoverTint) c.visible = v; });
 }
 
 // ── Paint color system ────────────────────────────────────────
@@ -218,6 +237,7 @@ export default function Viewport({ config, floorSize, sceneItems, onSceneItemsCh
     // Renderer
     const renderer = new THREE.WebGLRenderer({ canvas, antialias: true, stencil: true, preserveDrawingBuffer: true });
     renderer.setSize(window.innerWidth, window.innerHeight);
+    OUTLINE_RES.value.set(window.innerWidth, window.innerHeight);
     renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
     renderer.shadowMap.enabled = true;
     renderer.shadowMap.type    = THREE.PCFSoftShadowMap;
@@ -488,6 +508,12 @@ export default function Viewport({ config, floorSize, sceneItems, onSceneItemsCh
       return source?.uid || uid;
     }
 
+    function setGroupHover(uids, visible) {
+      uids.forEach(uid => {
+        const c = itemGroup.children.find(x => x.userData.uid === uid);
+        if (c) setHoverTint(c, visible);
+      });
+    }
     function setGroupOutline(uids, visible) {
       uids.forEach(uid => {
         const c = itemGroup.children.find(x => x.userData.uid === uid);
@@ -1113,14 +1139,12 @@ export default function Viewport({ config, floorSize, sceneItems, onSceneItemsCh
           }
           // Clear old hover outline (only if not selected)
           if (hoveredUid) {
-            const hoverGroup = getGroupUids(hoveredUid);
-            const notSelected = hoverGroup.filter(u => !selectedUids.includes(u));
-            setGroupOutline(notSelected, false);
+            setGroupHover(getGroupUids(hoveredUid), false);
             dot.visible = false;
           }
           hoveredUid = uid;
           if (uid) {
-            setGroupOutline(getGroupUids(uid), true);
+            setGroupHover(getGroupUids(uid).filter(u => !selectedUids.includes(u)), true);
             updateDot(c);
             canvas.style.cursor = 'grab';
           } else {
@@ -2009,10 +2033,10 @@ export default function Viewport({ config, floorSize, sceneItems, onSceneItemsCh
         contactShadows.add(container, root);
         dirtyShadows();
         attachOutlines(root);
-        const isActive = selectedUids.includes(uid) || hoveredUid === uid ||
-          (uid !== hoveredUid && getGroupUids(hoveredUid || '').includes(uid)) ||
-          getGroupUids(selectedUid || '').includes(uid);
-        setOutlineVisible(container, isActive);
+        const isSelected = selectedUids.includes(uid) || getGroupUids(selectedUid || '').includes(uid);
+        const isHovered  = hoveredUid === uid || getGroupUids(hoveredUid || '').includes(uid);
+        setOutlineVisible(container, isSelected);
+        setHoverTint(container, !isSelected && isHovered);
         const saved = itemsRef.current.find(i=>i.uid===uid);
         if (saved?.rotY) container.rotation.y = saved.rotY;
         if (saved?.color) applyColor(uid, saved.color);
@@ -2547,7 +2571,7 @@ export default function Viewport({ config, floorSize, sceneItems, onSceneItemsCh
         });
         // clone() copied the source's outline as it was (hovered/selected): a selected row selects its new modules too, otherwise no outline
         if (selectedUids.includes(uid)) { if (!selectedUids.includes(cuid)) selectedUids.push(cuid); setOutlineVisible(clone, true); }
-        else setOutlineVisible(clone, false);
+        else { setOutlineVisible(clone, false); setHoverTint(clone, false); }
         clone.userData.gfxFaces = null; clone.userData.gfxEligible = false;   // userData was JSON-copied: rebuild
         clone.updateMatrixWorld(true);
         ensurePanel(clone);
@@ -2750,7 +2774,7 @@ export default function Viewport({ config, floorSize, sceneItems, onSceneItemsCh
       selectedUidRef: { current: null },
       clearSelection: () => {
         setGroupOutline(selectedUids, false);
-        if (hoveredUid) { setGroupOutline(getGroupUids(hoveredUid), false); hoveredUid = null; dot.visible = false; }   // the hover outline would stay stuck: pointer moves are ignored in graphic mode
+        if (hoveredUid) { setGroupHover(getGroupUids(hoveredUid), false); hoveredUid = null; dot.visible = false; }   // the hover outline would stay stuck: pointer moves are ignored in graphic mode
         selectedUid = null; selectedUids = [];
         if (engRef.current) engRef.current.selectedUidRef.current = null;
       },
@@ -2877,6 +2901,7 @@ export default function Viewport({ config, floorSize, sceneItems, onSceneItemsCh
       camera.updateProjectionMatrix();
       bgMat.uniforms.aspect.value = w / h;
       renderer.setSize(w, h);
+      OUTLINE_RES.value.set(w, h);
       renderer.setPixelRatio(quality.dpr);
       wake();
     };
