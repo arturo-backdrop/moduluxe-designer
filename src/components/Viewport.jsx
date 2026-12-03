@@ -647,8 +647,10 @@ export default function Viewport({ config, floorSize, sceneItems, onSceneItemsCh
       raycaster.setFromCamera(pointer, camera);
       const hits = raycaster.intersectObjects(itemGroup.children, true)
         .filter(h => !h.object.userData.isMeta);
+      lastHitPoint = hits.length ? hits[0].point.clone() : null;
       return hits.length ? getContainer(hits[0].object) : null;
     }
+    let lastHitPoint = null;   // world point of the last getHitContainer hit (the radial menu can open there)
 
     // Pending drop positions — uid -> {x, z}
     const pendingPositions = new Map();
@@ -701,7 +703,41 @@ export default function Viewport({ config, floorSize, sceneItems, onSceneItemsCh
     };
     const MENU_RADIUS = 140; // px — radial menu radius + small padding
     let panAnim = null;
-    function panCameraToShowMenu(sp) {
+    // Where the radial menu sits on screen for the selected model: above it (the default), or, when that point was
+    // off screen as the menu opened, on the point that was clicked, kept inside the usable viewport.
+    let menuAnchor = null;   // { uid, local: Vector3 in the container's space } while the menu is anchored to the click
+    function clampToSafe(p) {
+      const vw = window.innerWidth, vh = window.innerHeight;
+      const clamp = (v, lo, hi) => (lo > hi ? (lo + hi) / 2 : Math.min(Math.max(v, lo), hi));
+      return {
+        x: clamp(p.x, SAFE_AREA.left + MENU_RADIUS, vw - SAFE_AREA.right - MENU_RADIUS),
+        y: clamp(p.y, SAFE_AREA.top + MENU_RADIUS, vh - SAFE_AREA.bottom - MENU_RADIUS),
+      };
+    }
+    function menuScreenPoint(obj) {
+      if (menuAnchor && menuAnchor.uid === obj.userData.uid) {
+        obj.updateWorldMatrix(true, false);
+        const w = menuAnchor.local.clone().applyMatrix4(obj.matrixWorld);
+        const v = w.clone().applyMatrix4(camera.matrixWorldInverse);
+        if (v.z >= -0.05) return null;                                   // went behind the camera: leave the menu where it is
+        w.project(camera);
+        const rect = canvas.getBoundingClientRect();
+        return clampToSafe({ x: (w.x + 1) / 2 * rect.width + rect.left, y: (-w.y + 1) / 2 * rect.height + rect.top });
+      }
+      return project3D(obj);
+    }
+    /** The point above the model on screen, or null when it is behind the camera or outside the canvas. */
+    function abovePointOnScreen(obj) {
+      obj.updateWorldMatrix(true, true);
+      const box = new THREE.Box3().setFromObject(obj), p = box.getCenter(new THREE.Vector3());
+      p.y = box.max.y + 1.2;
+      if (p.clone().applyMatrix4(camera.matrixWorldInverse).z >= -0.05) return null;
+      const sp = project3D(obj), rect = canvas.getBoundingClientRect();
+      if (sp.x < rect.left || sp.x > rect.right || sp.y < rect.top || sp.y > rect.bottom) return null;
+      return { sp, world: p };
+    }
+
+    function panCameraToShowMenu(sp, world) {
       const vw = window.innerWidth;
       const vh = window.innerHeight;
       const minX = SAFE_AREA.left   + MENU_RADIUS;
@@ -716,20 +752,22 @@ export default function Viewport({ config, floorSize, sceneItems, onSceneItemsCh
       if (sp.y > maxY) dy = sp.y - maxY;
       if (dx === 0 && dy === 0) return;
 
-      // Convert pixel delta → world-space using camera right & up vectors
-      const dist = camera.position.distanceTo(controls.target);
+      // Pixel delta -> world, at the depth of the menu point (not of the orbit target): right for any camera angle
+      camera.updateMatrixWorld();
+      const depth = world ? -world.clone().applyMatrix4(camera.matrixWorldInverse).z : camera.position.distanceTo(controls.target);
       const fovRad = camera.fov * Math.PI / 180;
-      const unitsPerPx = 2 * Math.tan(fovRad / 2) * dist / vh;
+      const rectH = canvas.getBoundingClientRect().height || vh;
+      const unitsPerPx = 2 * Math.tan(fovRad / 2) * Math.max(depth, 0.1) / rectH;
 
-      const right = new THREE.Vector3();
-      const forward = new THREE.Vector3();
-      camera.getWorldDirection(forward);
-      right.crossVectors(forward, camera.up).normalize();
-      const up = new THREE.Vector3().crossVectors(right, forward).normalize();
+      // The camera's own right/up axes: crossing with camera.up breaks when looking straight down
+      const right = new THREE.Vector3().setFromMatrixColumn(camera.matrixWorld, 0).normalize();
+      const up    = new THREE.Vector3().setFromMatrixColumn(camera.matrixWorld, 1).normalize();
 
       const worldDelta = new THREE.Vector3()
         .addScaledVector(right, dx * unitsPerPx)
         .addScaledVector(up,   -dy * unitsPerPx);
+      const maxMove = Math.max(1, camera.position.distanceTo(controls.target) * 0.6);   // never a big jump
+      if (worldDelta.length() > maxMove) worldDelta.setLength(maxMove);
 
       const startTarget = controls.target.clone();
       const startCamPos = camera.position.clone();
@@ -1588,7 +1626,7 @@ export default function Viewport({ config, floorSize, sceneItems, onSceneItemsCh
       if (modeRef.current === 'draw') return;
       const hit = getHitContainer(e.clientX, e.clientY);
       if (!hit?.userData.uid) return;
-      openModelMenu(hit.userData.uid);
+      openModelMenu(hit.userData.uid, lastHitPoint);
     };
 
     // ── Keyboard selection helpers ─────────────────────────────
@@ -1625,7 +1663,7 @@ export default function Viewport({ config, floorSize, sceneItems, onSceneItemsCh
     }
 
     // Opens the radial menu for a model (shared by right-click and the keyboard)
-    const openModelMenu = uid => {
+    const openModelMenu = (uid, clickPoint = null) => {
       const sourceUid = getSourceUid(uid);
       const savedItem = itemsRef.current.find(i => i.uid === sourceUid);
       setGroupOutline(selectedUids, false);
@@ -1635,8 +1673,20 @@ export default function Viewport({ config, floorSize, sceneItems, onSceneItemsCh
       setGroupOutline(selectedUids, true);
       const sourceObj = itemGroup.children.find(x => x.userData.uid === sourceUid);
       if (!sourceObj) return;
-      const sp = project3D(sourceObj);
-      panCameraToShowMenu(sp);
+      // Above the model when that point is on screen (the camera pans to fit the menu); otherwise on the clicked point
+      // (or the model's centre from the keyboard), without moving the camera
+      const above = abovePointOnScreen(sourceObj);
+      let sp;
+      if (above) {
+        menuAnchor = null;
+        sp = above.sp;
+        panCameraToShowMenu(sp, above.world);
+      } else {
+        sourceObj.updateWorldMatrix(true, true);
+        const wp = clickPoint ? clickPoint.clone() : new THREE.Box3().setFromObject(sourceObj).getCenter(new THREE.Vector3());
+        menuAnchor = { uid: sourceUid, local: sourceObj.worldToLocal(wp) };
+        sp = menuScreenPoint(sourceObj) || clampToSafe({ x: window.innerWidth / 2, y: window.innerHeight / 2 });
+      }
       const socketPositions = {};
       // Build toggleMeshes from live traverse — parse group/variant from name directly
       // First pass: collect raw data
@@ -2915,9 +2965,11 @@ export default function Viewport({ config, floorSize, sceneItems, onSceneItemsCh
       if (radialMenuWrapperRef?.current && engRef.current?.selectedUidRef?.current) {
         const selObj = itemGroup.children.find(x => x.userData.uid === engRef.current.selectedUidRef.current);
         if (selObj) {
-          const sp = project3D(selObj);
-          radialMenuWrapperRef.current.style.left = sp.x + 'px';
-          radialMenuWrapperRef.current.style.top  = sp.y + 'px';
+          const sp = menuScreenPoint(selObj);
+          if (sp) {
+            radialMenuWrapperRef.current.style.left = sp.x + 'px';
+            radialMenuWrapperRef.current.style.top  = sp.y + 'px';
+          }
         }
       }
 
