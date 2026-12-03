@@ -411,6 +411,7 @@ export default function RadialMenu({ x, y, modelName, sockets=[], onAction, onCl
     }
 
     function updateAllBtnPositions() {
+      if (state.shieldEl) { const d = Math.max(0, state.currentR * 2 + 76); state.shieldEl.style.width = state.shieldEl.style.height = d + 'px'; }
       state.buttons.forEach(b => {
         const el = state.btnEls[b.id];
         if (!el) return;
@@ -734,6 +735,21 @@ export default function RadialMenu({ x, y, modelName, sockets=[], onAction, onCl
     }
 
     // ── Build DOM ─────────────────────────────────────────
+    // Shield: an invisible disc under the buttons, as big as the ring, so the gaps between the circles
+    // don't let the pointer reach (hover or select) the objects behind the menu. Wheel still zooms the 3D view.
+    const shield = document.createElement('div');
+    shield.style.cssText = `position:absolute;left:0;top:0;width:0;height:0;transform:translate(-50%,-50%);
+      border-radius:50%;background:transparent;z-index:0;cursor:default;`;
+    shield.addEventListener('contextmenu', e => e.preventDefault());
+    shield.addEventListener('wheel', e => {
+      const cv = document.querySelector('canvas[data-design-canvas]');
+      if (!cv) return;
+      e.preventDefault();
+      cv.dispatchEvent(new WheelEvent('wheel', e));
+    }, { passive: false });
+    root.appendChild(shield);
+    state.shieldEl = shield;
+
     // Center card — z-index:10 so it's always above buttons
     const card = document.createElement('div');
     card.style.cssText = `position:absolute;left:0;top:0;transform:translate(-50%,-50%);
