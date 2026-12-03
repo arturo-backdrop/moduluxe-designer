@@ -23,7 +23,7 @@ export default function GraphicEditor({ engRef, items, edit, msg, onSelectKey, o
   const [error, setError] = useState('');
   const [over, setOver] = useState(false);
   const [toast, setToast] = useState({ text: '', on: false });
-  const [adjustOpen, setAdjustOpen] = useState(true);   // the Adjust controls fold away
+  const [adjustOpen, setAdjustOpen] = useState(false);   // the Adjust controls fold away (closed by default)
   const [hoverKey, setHoverKey] = useState(null);       // the numbered panel under the pointer in the unrolled view (shows an ×)
   const stripRef = useRef(null), thumbRef = useRef(null), dragRef = useRef(null);
 
