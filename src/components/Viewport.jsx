@@ -1900,6 +1900,7 @@ export default function Viewport({ config, floorSize, sceneItems, onSceneItemsCh
     gfxFaceFacingCamera.__keep = offImages;
 
     // ── Spawn container ───────────────────────────────────────
+    const containerReady = new WeakMap();   // container -> promise that settles once its GLB is in (a Repeat row must clone the model, not the placeholder)
     function spawnContainer(modelId, uid, x, z) {
       const def = catalogRef.current.find(m=>m.id===modelId);
       const w   = def?.w||1, h = def?.h||1, d = def?.d||0.2;
@@ -1970,10 +1971,10 @@ export default function Viewport({ config, floorSize, sceneItems, onSceneItemsCh
       }
 
       if (def?.file) {
-        loadModel(def.file).then(original => {
+        containerReady.set(container, loadModel(def.file).then(original => {
           if (!itemGroup.children.includes(container)) return;
           createObj(original.clone(true));
-        }).catch(err => console.warn('GLB load failed:', err));
+        }).catch(err => console.warn('GLB load failed:', err)));
       }
 
       return container;
@@ -2681,7 +2682,7 @@ export default function Viewport({ config, floorSize, sceneItems, onSceneItemsCh
         }
         return shots;
       },
-      itemGroup, spawnContainer, pendingPositions, project3D, camera, controls,
+      itemGroup, spawnContainer, whenLoaded: (c) => Promise.resolve(containerReady.get(c)), pendingPositions, project3D, camera, controls,
       selectedUidRef: { current: null },
       clearSelection: () => {
         setGroupOutline(selectedUids, false);
@@ -3054,11 +3055,15 @@ export default function Viewport({ config, floorSize, sceneItems, onSceneItemsCh
         const col = idx%5, row = Math.floor(idx/5);
         x = (col-2)*3; z = -row*3;
       }
-      spawnContainer(item.modelId, item.uid, x, z);
-      if (item.count > 1 && item.arrayGap != null) {
-        setTimeout(() => {
-          if (eng.applyArray) eng.applyArray(item.uid, item.count, item.arrayGap);
-        }, 300);
+      const cont = spawnContainer(item.modelId, item.uid, x, z);
+      // A Repeat row is saved as the source (count 1) plus its clone items: rebuild the clones once the model is loaded.
+      // The clone items keep their graphics, so applyArray carries them over without refitting.
+      const rowCount = Math.max(item.count || 1, 1 + sceneItems.filter(i => i.isArrayClone && i.arrayParent === item.uid).length);
+      if (rowCount > 1) {
+        eng.whenLoaded(cont).then(() => {
+          if (!itemGroup.children.includes(cont)) return;
+          eng.applyArray?.(item.uid, rowCount, item.arrayGap ?? 0);
+        });
       }
     });
   }, [sceneItems, config._catalogFlat]);
