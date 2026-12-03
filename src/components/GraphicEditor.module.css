@@ -83,6 +83,9 @@
 @keyframes geSlide { 0% { transform: translateX(-110%); } 100% { transform: translateX(280%); } }
 
 .adjust { display: flex; flex-direction: column; gap: 0.875rem; border-top: 1px solid #e4e0d6; padding-top: 1rem; }
+.adjToggle { display: inline-flex; align-items: center; gap: 6px; border: 0; background: none; padding: 4px 0; margin: -4px 0; font: inherit; color: inherit; cursor: pointer; }
+.adjToggle svg { width: 14px; height: 14px; stroke: #6b6759; fill: none; stroke-width: 2.2; stroke-linecap: round; stroke-linejoin: round; transition: transform 0.2s; }
+.adjToggle[aria-expanded="false"] svg { transform: rotate(-90deg); }
 .adjHead { display: flex; justify-content: space-between; align-items: center; }
 .link { border: 0; background: none; padding: 4px 8px; margin: -4px -8px -4px 0; border-radius: 8px; font: inherit; font-size: 0.8125rem; font-weight: 400; color: #7a5a14; cursor: pointer; }
 .link:hover { background: #ece7d8; }

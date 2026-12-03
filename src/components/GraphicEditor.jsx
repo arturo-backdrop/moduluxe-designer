@@ -23,6 +23,7 @@ export default function GraphicEditor({ engRef, items, edit, msg, onSelectKey, o
   const [error, setError] = useState('');
   const [over, setOver] = useState(false);
   const [toast, setToast] = useState({ text: '', on: false });
+  const [adjustOpen, setAdjustOpen] = useState(true);   // the Adjust controls fold away
   const [hoverKey, setHoverKey] = useState(null);       // the numbered panel under the pointer in the unrolled view (shows an ×)
   const stripRef = useRef(null), thumbRef = useRef(null), dragRef = useRef(null);
 
@@ -291,10 +292,13 @@ export default function GraphicEditor({ engRef, items, edit, msg, onSelectKey, o
           {img && (
             <div className={styles.adjust}>
               <div className={styles.adjHead}>
-                <h2 className={styles.h2}>Adjust</h2>
+                <button type="button" className={styles.adjToggle} aria-expanded={adjustOpen} aria-controls="gfx-adjust" onClick={() => setAdjustOpen((o) => !o)}>
+                  <span className={styles.h2}>Adjust</span>
+                  <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 9l6 6 6-6" /></svg>
+                </button>
                 <button type="button" className={styles.link} onClick={() => onApply((prev) => opRefit(opUpdate(prev, set, { scale: 1, cx: set.stripW / 2, oy: 0 }), set, 'fill'))}>Reset</button>
               </div>
-              <div className={styles.box}>
+              {adjustOpen && <div className={styles.box} id="gfx-adjust">
                 <div className={styles.line}><span>Placement</span>
                   <div className={styles.tools}>
                     <button type="button" className={styles.tool} title="Fill the panels (crops the edges)" aria-label="Fill the panels" onClick={() => refit('fill')}><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="6" width="18" height="12" rx="2" /><path d="M3 10h18M3 14h18" strokeOpacity=".35" /></svg></button>
@@ -310,7 +314,7 @@ export default function GraphicEditor({ engRef, items, edit, msg, onSelectKey, o
                   <div className={styles.sl}><label htmlFor="gfx-x">Left / right</label><input id="gfx-x" type="range" min="-160" max="160" step="0.1" value={ox.toFixed(1)} onChange={(e) => patch({ cx: set.stripW / 2 + +e.target.value * IN })} onPointerUp={commit} onKeyUp={commit} /><output>{ox.toFixed(1).replace(/\.0$/, '')} in</output></div>
                   <div className={styles.sl}><label htmlFor="gfx-y">Up / down</label><input id="gfx-y" type="range" min="-100" max="100" step="0.1" value={oy.toFixed(1)} onChange={(e) => patch({ oy: +e.target.value * IN })} onPointerUp={commit} onKeyUp={commit} /><output>{oy.toFixed(1).replace(/\.0$/, '')} in</output></div>
                 </div>
-              </div>
+              </div>}
             </div>
           )}
 
