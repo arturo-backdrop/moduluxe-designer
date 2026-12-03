@@ -1053,7 +1053,8 @@ export default function Viewport({ config, floorSize, sceneItems, onSceneItemsCh
 
       if (!draggingUid) {
         if (e.buttons !== 0) return;
-        const c   = getHitContainer(e.clientX, e.clientY);
+        // over the radial menu (or any other UI on top of the canvas) the objects behind it get no hover
+        const c   = e.target === canvas ? getHitContainer(e.clientX, e.clientY) : null;
         const uid = c?.userData.uid || null;
         if (uid !== hoveredUid) {
           // Dispatch hover event for tooltip
@@ -2484,6 +2485,9 @@ export default function Viewport({ config, floorSize, sceneItems, onSceneItemsCh
           const own = (mat) => (mat && (mat.name === 'paint_color' || mat.name === 'emissive_color') ? mat.clone() : mat);
           m.material = Array.isArray(m.material) ? m.material.map(own) : own(m.material);
         });
+        // clone() copied the source's outline as it was (hovered/selected): a selected row selects its new modules too, otherwise no outline
+        if (selectedUids.includes(uid)) { if (!selectedUids.includes(cuid)) selectedUids.push(cuid); setOutlineVisible(clone, true); }
+        else setOutlineVisible(clone, false);
         clone.userData.gfxFaces = null; clone.userData.gfxEligible = false;   // userData was JSON-copied: rebuild
         clone.updateMatrixWorld(true);
         ensurePanel(clone);
