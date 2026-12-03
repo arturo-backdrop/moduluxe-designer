@@ -1,6 +1,6 @@
 .root {
   height: 100%; display: flex; flex-direction: column; background: #fff;
-  border-radius: 1.25rem; box-shadow: 0 0.25rem 1.5rem rgba(0,0,0,0.10);
+  border-radius: 1.25rem; box-shadow: 0 0.25rem 2rem rgba(0,0,0,0.10);
   font-family: 'Figtree', sans-serif; color: #1a1a1a; overflow: hidden; pointer-events: all;
   animation: geIn 0.38s cubic-bezier(0.22, 0.8, 0.24, 1);
 }

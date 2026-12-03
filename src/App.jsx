@@ -749,17 +749,19 @@ function AppMain() {
         {/* Sidebar — fixed width, full height */}
         <div style={{ flexShrink: 0, width: 'clamp(300px, 23vw, 500px)', height: '100%', position: 'relative', pointerEvents: 'all' }}>
           {gfxEdit ? (
-            <GraphicEditor
-              engRef={viewportEngRef}
-              items={sceneItems}
-              edit={gfxEdit}
-              msg={gfxMsg}
-              onSelectKey={gfxSelectKey}
-              onChange={(updater) => setSceneItems(updater)}
-              onCommit={() => pushHistory(sceneItemsRef.current)}
-              onApply={(updater) => setAndPush(updater)}
-              onDone={closeGraphic}
-            />
+            <div style={{ height: '100%', paddingLeft: '0.75rem', boxSizing: 'border-box' }}>   {/* the same inset as the Sidebar's panel */}
+              <GraphicEditor
+                engRef={viewportEngRef}
+                items={sceneItems}
+                edit={gfxEdit}
+                msg={gfxMsg}
+                onSelectKey={gfxSelectKey}
+                onChange={(updater) => setSceneItems(updater)}
+                onCommit={() => pushHistory(sceneItemsRef.current)}
+                onApply={(updater) => setAndPush(updater)}
+                onDone={closeGraphic}
+              />
+            </div>
           ) : (
           <Sidebar
             config={CONFIG}
