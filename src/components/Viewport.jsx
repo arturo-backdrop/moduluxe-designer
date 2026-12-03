@@ -2544,6 +2544,7 @@ export default function Viewport({ config, floorSize, sceneItems, onSceneItemsCh
         refresh: gfxRefresh,
         subscribe: (fn) => { gfxSubs.add(fn); return () => gfxSubs.delete(fn); },
       },
+      internals: () => ({ THREE, scene, renderer, camera, key }),   // for tests and diagnostics (reached only through ?test)
       captureScreenshot: () => {
         quality.forceHigh();
         try {
