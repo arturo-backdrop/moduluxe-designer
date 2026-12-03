@@ -229,16 +229,6 @@ export default function GraphicEditor({ engRef, items, edit, msg, onSelectKey, o
         )}
         {backs.length > 0 && <p className={styles.cap}>{`Panel${pl(backs.length)} ${backs.join(', ')} use${backs.length > 1 ? '' : 's'} another side of the module.`}</p>}
 
-        {sideSets.length > 1 && (
-          <div className={styles.chips} aria-label="Graphics on this side">
-            {sideSets.map((s) => (
-              <button key={s.id + s.part} type="button" className={styles.chip} aria-pressed={s === set} onClick={() => onSelectKey(s.keys[0])}>
-                Graphic {setNo(s)} <small>· {s.keys.length} panel{s.keys.length === 1 ? '' : 's'}{s.g.img ? '' : ' · empty'}</small>
-              </button>
-            ))}
-          </div>
-        )}
-
         {blocked.length > 0 && (
           <div className={styles.notice} role="status">
             <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3.5 2.8 19.5h18.4L12 3.5z" /><path d="M12 10v4.5M12 17.4v.1" /></svg>
