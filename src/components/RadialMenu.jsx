@@ -67,7 +67,14 @@ function distributeAngles(btns) {
   const placed = ordered.map((b, i) => ({ ...b, angle: ANCHOR_ANGLE - step * i }));
   // Array order drives keyboard navigation: sort clockwise starting at the top
   const norm = a => ((a + 90) % 360 + 360) % 360;
-  return placed.sort((x, y) => norm(x.angle) - norm(y.angle));
+  // Thin dividers between the fixed actions and the model's own options (only when there are both)
+  const nActions = ordered.filter(b => !b.socket && !b.socketGroup).length;
+  const dividers = nActions > 0 && nActions < ordered.length
+    ? [ANCHOR_ANGLE + step / 2, ANCHOR_ANGLE - step * (nActions - 0.5)]
+    : [];
+  const out = placed.sort((x, y) => norm(x.angle) - norm(y.angle));
+  out.dividers = dividers;
+  return out;
 }
 
 function buildButtons(sockets=[], itemType=null, paintable=true, graphic=false) {
@@ -411,6 +418,11 @@ export default function RadialMenu({ x, y, modelName, sockets=[], onAction, onCl
     }
 
     function updateAllBtnPositions() {
+      (state.dividerEls || []).forEach(({ el, angle }) => {
+        const rad = angle * Math.PI / 180;
+        el.style.left = (state.currentR * Math.cos(rad)) + 'px';
+        el.style.top  = (state.currentR * Math.sin(rad)) + 'px';
+      });
       if (state.shieldEl) { const d = Math.max(0, state.currentR * 2 + 76); state.shieldEl.style.width = state.shieldEl.style.height = d + 'px'; }
       state.buttons.forEach(b => {
         const el = state.btnEls[b.id];
@@ -750,6 +762,16 @@ export default function RadialMenu({ x, y, modelName, sockets=[], onAction, onCl
     root.appendChild(shield);
     state.shieldEl = shield;
 
+    // Dividers: a short hairline across the ring, pointing at the centre
+    state.dividerEls = (state.buttons.dividers || []).map(angle => {
+      const el = document.createElement('div');
+      el.style.cssText = `position:absolute;left:0;top:0;width:34px;height:1px;background:rgba(26,26,26,0.22);
+        border-radius:1px;pointer-events:none;z-index:0;opacity:0;transition:opacity 0.3s ease;
+        transform:translate(-50%,-50%) rotate(${angle}deg);`;
+      root.appendChild(el);
+      return { el, angle };
+    });
+
     // Center card — z-index:10 so it's always above buttons
     const card = document.createElement('div');
     card.style.cssText = `position:absolute;left:0;top:0;transform:translate(-50%,-50%);
@@ -987,6 +1009,8 @@ export default function RadialMenu({ x, y, modelName, sockets=[], onAction, onCl
       card.style.transform = 'translate(-50%,-50%) scale(1)';
     });
 
+    setTimeout(() => (state.dividerEls || []).forEach(d => { d.el.style.opacity = '1'; }), 120);
+
     // Stagger buttons
     state.buttons.forEach((b, i) => {
       setTimeout(() => {
@@ -1020,6 +1044,8 @@ export default function RadialMenu({ x, y, modelName, sockets=[], onAction, onCl
       card.style.transition = `opacity ${CFG.closeAnimDuration}ms ease, transform ${CFG.closeAnimDuration}ms cubic-bezier(0.4,0,1,1)`;
       card.style.opacity    = '0';
       card.style.transform  = 'translate(-50%,-50%) scale(0.7)';
+
+      (state.dividerEls || []).forEach(d => { d.el.style.transition = `opacity ${CFG.closeAnimDuration}ms ease`; d.el.style.opacity = '0'; });
 
       // Stagger fade out buttons
       state.buttons.forEach((b, i) => {
