@@ -19,7 +19,7 @@
 
 .scroll { flex: 1; min-height: 0; overflow-y: auto; padding: 1.25rem; display: flex; flex-direction: column; gap: 1.375rem; scrollbar-width: thin; }
 .scroll > * { flex: none; }
-.h2 { margin: 0; font-size: 0.6875rem; letter-spacing: 0.09em; text-transform: uppercase; color: #6b6759; font-weight: 700; }
+.h2 { margin: 0; font-size: 0.6875rem; letter-spacing: 0.09em; text-transform: uppercase; color: #6b6759; font-weight: 400; }
 
 .seg { display: flex; background: #f6f4ee; border-radius: 999px; padding: 4px; gap: 2px; }
 .seg button { flex: 1; border: 0; background: transparent; border-radius: 999px; padding: 0.5625rem 0.75rem; font: inherit; font-weight: 600; font-size: 0.875rem; color: #5d5a4e; cursor: pointer; transition: background 0.2s, color 0.2s; }
@@ -72,14 +72,14 @@
 .file { display: flex; align-items: center; gap: 0.75rem; }
 .thumb { width: 56px; height: 44px; border-radius: 8px; flex: none; background: #fff; }
 .fmeta { min-width: 0; flex: 1; }
-.fname { font-weight: 600; font-size: 0.875rem; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.fname { font-weight: 400; font-size: 0.875rem; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .fsub { font-size: 0.75rem; color: #6b6759; }
-.replace { border: 1px solid #e4e0d6; background: #fff; border-radius: 9px; padding: 0.4375rem 0.75rem; font-size: 0.8125rem; font-weight: 600; color: #1a1a1a; cursor: pointer; transition: border-color 0.2s, background 0.2s; }
+.replace { border: 1px solid #e4e0d6; background: #fff; border-radius: 9px; padding: 0.4375rem 0.75rem; font-size: 0.8125rem; font-weight: 400; color: #1a1a1a; cursor: pointer; transition: border-color 0.2s, background 0.2s; }
 .replace:hover { border-color: #b48b31; background: #f6edd5; }
 .iconBtn { border: 1px solid #e4e0d6; background: #fff; border-radius: 9px; width: 34px; height: 34px; display: grid; place-items: center; cursor: pointer; color: #6b6759; transition: color 0.2s, border-color 0.2s; }
 .iconBtn:hover { color: #a8352b; border-color: #a8352b; }
 .iconBtn svg { width: 14px; height: 14px; stroke: currentColor; fill: none; stroke-width: 2; stroke-linecap: round; }
-.page { display: flex; align-items: center; justify-content: space-between; gap: 0.7rem; font-size: 0.8125rem; font-weight: 600; }
+.page { display: flex; align-items: center; justify-content: space-between; gap: 0.7rem; font-size: 0.8125rem; font-weight: 400; }
 .page select { border: 1px solid #e4e0d6; border-radius: 8px; padding: 0.3rem 0.5rem; background: #fff; font: inherit; font-weight: 500; }
 .err { margin: 0; padding: 0.5rem 0.7rem; border-radius: 8px; background: #fae6e3; color: #a8352b; font-size: 0.78rem; }
 .busy { position: absolute; inset: 0; border-radius: 18px; background: rgba(255,255,255,0.94); display: flex; flex-direction: column; justify-content: center; gap: 8px; padding: 0 1rem; font-size: 0.78rem; color: #767676; z-index: 2; }
@@ -89,18 +89,18 @@
 
 .adjust { display: flex; flex-direction: column; gap: 0.875rem; border-top: 1px solid #e4e0d6; padding-top: 1rem; }
 .adjHead { display: flex; justify-content: space-between; align-items: center; }
-.link { border: 0; background: none; padding: 4px 8px; margin: -4px -8px -4px 0; border-radius: 8px; font: inherit; font-size: 0.8125rem; font-weight: 600; color: #7a5a14; cursor: pointer; }
+.link { border: 0; background: none; padding: 4px 8px; margin: -4px -8px -4px 0; border-radius: 8px; font: inherit; font-size: 0.8125rem; font-weight: 400; color: #7a5a14; cursor: pointer; }
 .link:hover { background: #ece7d8; }
 .box { display: flex; flex-direction: column; gap: 1rem; background: #fff; border-radius: 14px; padding: 1.125rem 1rem; }
-.line { display: grid; grid-template-columns: 5.75rem 1fr 3.25rem; align-items: center; gap: 0.625rem; font-size: 0.8125rem; font-weight: 600; }
+.line { display: grid; grid-template-columns: 5.75rem 1fr 3.25rem; align-items: center; gap: 0.625rem; font-size: 0.8125rem; font-weight: 400; }
 .tools { grid-column: 2 / 4; display: flex; gap: 0.5rem; }
-.tool { flex: 1; box-sizing: border-box; height: 36px; display: grid; place-items: center; border: 1px solid #e4e0d6; background: #fff; border-radius: 10px; color: #1a1a1a; font: inherit; font-size: 0.8125rem; font-weight: 600; cursor: pointer; transition: border-color 0.2s, background 0.2s; }
+.tool { flex: 1; box-sizing: border-box; height: 36px; display: grid; place-items: center; border: 1px solid #e4e0d6; background: #fff; border-radius: 10px; color: #1a1a1a; font: inherit; font-size: 0.8125rem; font-weight: 400; cursor: pointer; transition: border-color 0.2s, background 0.2s; }
 .tool:hover { border-color: #b48b31; background: #f6edd5; }
 .tool svg { width: 20px; height: 20px; stroke: currentColor; fill: none; stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round; }
 .tool.wide { grid-column: 2 / 4; display: flex; align-items: center; justify-content: center; gap: 0.5rem; padding: 0 0.875rem; }
 .tool.wide svg { width: 15px; height: 15px; stroke-width: 2; }
 .sliders { display: flex; flex-direction: column; gap: 1.125rem; border-top: 1px solid #eeeae0; padding-top: 1.125rem; margin-top: 2px; }
 .sl { display: grid; grid-template-columns: 5.75rem 1fr 3.25rem; align-items: center; gap: 0.625rem; font-size: 0.8125rem; }
-.sl label { font-weight: 600; }
-.sl output { text-align: right; font-weight: 700; font-variant-numeric: tabular-nums; }
+.sl label { font-weight: 400; }
+.sl output { text-align: right; font-weight: 400; font-variant-numeric: tabular-nums; }
 .sl input { width: 100%; accent-color: #8a6516; margin: 0; }
