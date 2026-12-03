@@ -2,7 +2,7 @@ import React, { useEffect, useRef } from 'react';
 import * as THREE from 'three';
 import { OrbitControls } from 'three/examples/jsm/controls/OrbitControls.js';
 import { matU, LIT_EMISSIVE_INTENSITY } from '../three/graphics/shader.js';
-import { ensurePanel, hasFaceAbove, isGraphicPanel, buildGraph, applyGraph, tickGraphics, graphSignature, faceKey, splitKey, canAdd, opUpdate, onImagesChanged, ensureImages, usedImageIds, setMaxTexture, gfxMemoryMB, baseFace, ARCH } from '../three/graphics/index.js';
+import { ensurePanel, hasFaceAbove, opRowRefit, isGraphicPanel, buildGraph, applyGraph, tickGraphics, graphSignature, faceKey, splitKey, canAdd, opUpdate, onImagesChanged, ensureImages, usedImageIds, setMaxTexture, gfxMemoryMB, baseFace, ARCH } from '../three/graphics/index.js';
 import { createFloorSlab } from '../three/floorSlab.js';
 import { createContactShadows } from '../three/contactShadows.js';
 import { EXRLoader } from 'three/examples/jsm/loaders/EXRLoader.js';
@@ -2475,6 +2475,18 @@ export default function Viewport({ config, floorSize, sceneItems, onSceneItemsCh
         clone.position.set(cx, source.position.y, cz);
         clone.rotation.copy(source.rotation);
 
+        // clone() shares materials with the source: give the fabric (and glow planes) its own, so each module
+        // of the row can show its own piece of a graphic; ensurePanel patches them and finds the clone's faces
+        clone.traverse(m => {
+          if (!m.isMesh || !m.material) return;
+          if (m.userData.isEmissivePlane) { m.material = m.material.clone(); return; }
+          const own = (mat) => (mat && (mat.name === 'paint_color' || mat.name === 'emissive_color') ? mat.clone() : mat);
+          m.material = Array.isArray(m.material) ? m.material.map(own) : own(m.material);
+        });
+        clone.userData.gfxFaces = null; clone.userData.gfxEligible = false;   // userData was JSON-copied: rebuild
+        clone.updateMatrixWorld(true);
+        ensurePanel(clone);
+
         // Save original materials for OOB toggle during drag
         const origMats = [];
         clone.traverse(c => {
@@ -2497,7 +2509,8 @@ export default function Viewport({ config, floorSize, sceneItems, onSceneItemsCh
       }
       arrayGroups.set(uid, newClones);
 
-      // Update sceneItems
+      // Update sceneItems (graphics of modules that were already in the row are kept)
+      const prevGfx    = new Map(itemsRef.current.filter(i => i.isArrayClone && i.arrayParent === uid).map(i => [i.uid, i.gfx]));
       const filtered   = itemsRef.current.filter(i => !(i.isArrayClone && i.arrayParent === uid));
       const withSource = filtered.map(i => i.uid === uid ? { ...i, count: 1, arrayGap: gap, groupId } : i);
       const cloneItems = newClones.map((cuid, i) => ({
@@ -2506,8 +2519,15 @@ export default function Viewport({ config, floorSize, sceneItems, onSceneItemsCh
         z: source.position.z + dir.z * step * (i+1),
         rotY: source.rotation.y,
         isArrayClone: true, arrayParent: uid, groupId,
+        ...(prevGfx.get(cuid) ? { gfx: prevGfx.get(cuid) } : {}),
       }));
-      const next = [...withSource, ...cloneItems];
+      let next = [...withSource, ...cloneItems];
+      // the row changed (or a graphic has not reached every module yet): spread the source's graphics and refit them
+      const srcGfx = withSource.find(i => i.uid === uid)?.gfx;
+      const sameRow = prevGfx.size === newClones.length && newClones.every(c => prevGfx.has(c));
+      const covered = srcGfx && Object.entries(srcGfx).every(([f, g]) => !g?.set || cloneItems.every(c => c.gfx?.[f]?.set === g.set));
+      if (srcGfx && !(sameRow && covered)) next = opRowRefit(buildGraph(itemGroup, next), next, uid);
+      gfxDirty = true;
       itemsRef.current = next; // update ref immediately
       onChangeRef.current?.(next);
     }

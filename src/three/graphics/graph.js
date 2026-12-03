@@ -14,7 +14,7 @@ export function buildGraph(itemGroup, items) {
   const geo = new Map(), itemByUid = new Map(items.map((i) => [i.uid, i]));
   for (const c of itemGroup.children) {
     const uid = c.userData.uid;
-    if (!uid || c.userData.isArrayClone || !c.userData.gfxEligible) continue;
+    if (!uid || !c.userData.gfxEligible || !c.userData.gfxFaces) continue;
     for (const [face, F] of Object.entries(c.userData.gfxFaces)) {
       if (!F.mats.length) continue;
       const g = faceGeo(c, face), direction = baseFace(face);

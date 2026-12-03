@@ -1,6 +1,6 @@
 import React, { useState, useCallback, useEffect, useRef } from 'react';
 import GraphicEditor from './components/GraphicEditor.jsx';
-import { opEnsureSet, opCleanup, opRemove, opAdd, faceKey, clearSavedImages } from './three/graphics/index.js';
+import { opEnsureSet, opEnsureRowSet, opCleanup, opRemove, opAdd, faceKey, clearSavedImages } from './three/graphics/index.js';
 import * as gfxApi from './three/graphics/index.js';
 import { CONFIG } from './config.js';
 import { useAutoSave, loadSavedProject, clearSavedProject, getActiveId, setActiveId, startNewSession, getRecents, allSavedImageIds } from './hooks/useAutoSave.js';
@@ -272,7 +272,7 @@ function AppMain() {
     if (!eng?.gfx?.isPanel(uid)) return;
     const key = faceKey(uid, eng.gfx.faceFacingCamera(uid));
     setRadialMenu(null);
-    setSceneItems(prev => opEnsureSet(eng.gfx.graph(), prev, key));
+    setSceneItems(prev => opEnsureRowSet(eng.gfx.graph(), prev, key));
     setGfxEdit({ key });
     setTimeout(() => eng.gfx.focus(key), 150);
   }, []);
@@ -282,7 +282,7 @@ function AppMain() {
   }, []);
   const gfxSelectKey = useCallback((key, { focus = false } = {}) => {
     const eng = viewportEngRef.current;
-    setSceneItems(prev => opEnsureSet(eng.gfx.graph(), prev, key));
+    setSceneItems(prev => opEnsureRowSet(eng.gfx.graph(), prev, key));
     setGfxEdit({ key });
     if (focus) setTimeout(() => eng.gfx.focus(key), 120);
   }, []);

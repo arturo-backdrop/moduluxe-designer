@@ -59,7 +59,7 @@ const STEPS = [
     title: 'What You Can Do',
     body: `• Rotate — spin 90° at a time
 • Color — change the panel color
-• Array — duplicate in a row with spacing
+• Repeat — copies in a row with spacing
 • Accessories — lamps, shelves and more
 
 Note: accessories vary by model — some have more options than others.`,

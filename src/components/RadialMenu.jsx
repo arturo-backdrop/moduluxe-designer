@@ -27,7 +27,7 @@ const BEHAVIOR_ICONS = {
 
 // ── Button definitions (no angle — assigned dynamically) ─────
 const BASE_ACTIONS = [
-  { id:'array',  icon:'ti-layout-columns',   label:'Array',     hasProps:true,  size:42 },
+  { id:'array',  icon:'ti-layout-columns',   label:'Repeat',    hasProps:true,  size:42 },
   { id:'color',  icon:'ti-palette',          label:'Color',     hasProps:true,  size:42 },
   { id:'rotate', icon:'ti-rotate-clockwise', label:'Rotate',    hasProps:false, size:42 },
   { id:'dup',    icon:'ti-copy',             label:'Duplicate', hasProps:false, size:42 },
@@ -178,7 +178,7 @@ function buildCardHTML(modelName, activeBtnId, buttons, socketStates, currentCol
 
   if (activeBtnId === 'array') return `
     <div style="text-align:center;font-size:9px;color:#1a1a1a;margin-bottom:6px;">${modelName}</div>
-    <div style="font-weight:900;font-size:12px;color:#1a1a1a;margin-bottom:8px;">Array</div>
+    <div style="font-weight:900;font-size:12px;color:#1a1a1a;margin-bottom:8px;">Repeat</div>
     <div style="display:flex;flex-direction:column;gap:8px;">
       <div>
         <div style="font-size:9px;color:#6b6b6b;margin-bottom:4px;">Count</div>

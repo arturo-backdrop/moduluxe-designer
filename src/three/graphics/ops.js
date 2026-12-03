@@ -1,12 +1,14 @@
 // Edits: pure functions, items in → items out (so undo, autosave and presets work for free).
 // A set's `key`s are `uid|face`; `graph` and `set` come from buildGraph.
-import { splitKey, newId } from './common.js';
+import { splitKey, faceKey, newId } from './common.js';
 import { getImage } from './store.js';
 import { buildChain, components, layout } from './layout.js';
 
 // ── helpers ──────────────────────────────────────────────
 const mapItems = (items, fn) => items.map((i) => fn(i) || i);
 const gfxOf = (graph, key) => { const { uid, face } = splitKey(key); return graph.itemByUid.get(uid)?.gfx?.[face]; };
+/** The graphic of a face in `items` (the graph can be a render behind the items an updater receives). */
+const gfxIn = (items, key) => { const { uid, face } = splitKey(key); return items.find((i) => i.uid === uid)?.gfx?.[face]; };
 const freshGfx = () => ({ set: newId('g'), img: null, cx: 0, oy: 0, scale: 1, bw: 1, bh: 1, fit: 'fill', rot: 0 });
 
 /** Change (or, with null, remove) the graphic of one face. */
@@ -32,8 +34,48 @@ export function opUpdate(items, set, patch) {
 // ── sets ─────────────────────────────────────────────────
 /** Make sure a face belongs to a set (empty until an image is placed). */
 export function opEnsureSet(graph, items, key) {
-  return gfxOf(graph, key)?.set ? items : setFace(items, key, freshGfx());
+  return gfxIn(items, key)?.set ? items : setFace(items, key, freshGfx());
 }
+// ── Repeat rows ──────────────────────────────────────────
+// A row made with Repeat (items sharing a groupId that starts with `arr_`) shares one graphic per face direction:
+// the same face of every module in the row joins one set, so the image runs across the whole row.
+const isRow = (gid) => typeof gid === 'string' && gid.startsWith('arr_');
+/** Same face of the other modules in the row of `key` (only those the graph knows). */
+function rowKeys(graph, items, key) {
+  const { uid, face } = splitKey(key), gid = items.find((i) => i.uid === uid)?.groupId;
+  if (!isRow(gid)) return [key];
+  const keys = items.filter((i) => i.groupId === gid).map((i) => faceKey(i.uid, face)).filter((k) => graph.geo.has(k));
+  return keys.includes(key) ? keys : [key];
+}
+/** Like opEnsureSet, but a face of a Repeat row starts with the whole row in one set (when the row is one simple path). */
+export function opEnsureRowSet(graph, items, key) {
+  if (gfxIn(items, key)?.set) return items;
+  const keys = rowKeys(graph, items, key).filter((k) => k === key || !gfxIn(items, k)?.set);
+  if (keys.length < 2 || !buildChain(keys, graph.geo)) return setFace(items, key, freshGfx());
+  const g = freshGfx();
+  let out = items;
+  for (const k of keys) out = setFace(out, k, g);
+  return out;
+}
+/**
+ * After a Repeat row changes length: every graphic on the source module spreads to the same face of each module
+ * in the row and, if it has an image, is refitted to the new strip. `graph` must already contain the new modules.
+ */
+export function opRowRefit(graph, items, sourceUid) {
+  const src = items.find((i) => i.uid === sourceUid);
+  if (!src?.gfx || !isRow(src.groupId)) return items;
+  let out = items;
+  for (const [face, g] of Object.entries(src.gfx)) {
+    if (!g?.set) continue;
+    const keys = rowKeys(graph, out, faceKey(sourceUid, face));
+    if (!buildChain(keys, graph.geo)) continue;
+    const L = layout(keys, graph.geo), im = g.img ? getImage(g.img) : null;
+    const patch = im ? { fit: g.fit || 'fill', scale: 1, oy: 0, cx: L.stripW / 2, ...fillBase(L.stripW, L.h, stripAspect(im, g.rot), g.fit || 'fill') } : {};
+    for (const k of keys) out = setFace(out, k, { ...g, ...patch });
+  }
+  return out;
+}
+
 /** Drop sets that never got an image (called when leaving the editor). */
 export function opCleanup(items) {
   return mapItems(items, (i) => {
