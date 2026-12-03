@@ -45,6 +45,8 @@ export const ON_FABRIC = /^(counter_|corner_connector)|_arch_lightbox$/;
 export const LIGHTBOX = /lightbox$/;
 /** The Arch Lightbox: two lit legs (front and back of each, so `front`, `front2`, `back`, `back2`) and a lit beam (`down`). */
 export const ARCH = /_arch_lightbox$/;
+/** A console: a panel with a table in front. The table's pedestal is carved out of the fabric as its own faces (`front2`, `left`, `right`). */
+export const CONSOLE = /^console_module/;
 export const fabricOf = (modelId) => (LIGHTBOX.test(modelId) ? EMISSIVE_MAT : PAINT_MAT);
 /** Deep counters keep all their fabric in one box: only these outer directions are carved out of it as faces. */
 export const CARVE = { counter_small: ['front', 'left', 'right', 'back'], counter_medium: ['front', 'left', 'right', 'back'], counter_connector: ['front'], corner_connector: ['front', 'right'] };

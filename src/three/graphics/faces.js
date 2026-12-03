@@ -7,7 +7,7 @@
 //   (x for front/back, z for sides); plane: x of a side wall; zc: z of a front/back face.
 // `faceGeo` then turns a face into world coordinates for the editor.
 import * as THREE from 'three';
-import { FACES, FACE_DEF, PAINT_MAT, SIDED, NOSNAP, ON_FABRIC, CARVE, HORIZONTAL, LIGHTBOX, fabricOf, MAX_SLAB, MIN_FACE, baseFace, isSide } from './common.js';
+import { FACES, FACE_DEF, PAINT_MAT, SIDED, NOSNAP, ON_FABRIC, CARVE, HORIZONTAL, LIGHTBOX, CONSOLE, fabricOf, MAX_SLAB, MIN_FACE, baseFace, isSide } from './common.js';
 import { matU, matCenter, patchMaterial } from './shader.js';
 
 const emptyFace = () => ({ mats: [], meshes: [], top: 0, bot: Infinity, lo: Infinity, hi: -Infinity, plane: 0, zc: 0, vlo: Infinity, vhi: -Infinity, yc: 0 });   // vlo/vhi/yc: depth and height of a horizontal face
@@ -144,6 +144,53 @@ function splitPlanes(m, container, mc) {
   return parts;
 }
 
+// ── consoles: a panel with a table in front ──
+const TABLE_Z = 0.3;               // fabric further in front than this (container z) belongs to the table, not to the panel
+/**
+ * A console is a panel with a table in front of it: a pedestal under the top, ~30 cm wide and ~35 cm deep. In the Console Module the panel
+ * and the pedestal share one mesh; in the TV version the pedestal (`Table.001`) is a mesh of its own.
+ * Carve the pedestal's outer faces out of the mesh: its front is `front2`, its outer sides `left` and `right`. The panel keeps `front`/`back`
+ * (when the panel shares the mesh, it is carved out too). The inside walls of the pedestal and its other planes are not faces.
+ * A mesh with no table in it (the panel alone) returns [] and is handled as any flat panel.
+ */
+function splitConsole(m, container, mc) {
+  const g = m.geometry, pos = g.attributes.position, idx = g.index, nTri = (idx ? idx.count : pos.count) / 3;
+  const vi = (t, k) => (idx ? idx.getX(t * 3 + k) : t * 3 + k);
+  const A = new THREE.Vector3(), B = new THREE.Vector3(), C = new THREE.Vector3(), n = new THREE.Vector3(), cen = new THREE.Vector3();
+  const tris = []; let maxArea = 0;
+  for (let t = 0; t < nTri; t++) {
+    A.fromBufferAttribute(pos, vi(t, 0)).applyMatrix4(mc); B.fromBufferAttribute(pos, vi(t, 1)).applyMatrix4(mc); C.fromBufferAttribute(pos, vi(t, 2)).applyMatrix4(mc);
+    n.copy(B).sub(A).cross(C.clone().sub(A)); const area = n.length() / 2; if (area < 1e-9) continue;
+    n.normalize(); cen.copy(A).add(B).add(C).multiplyScalar(1 / 3); maxArea = Math.max(maxArea, area);
+    let face = null, table = false;
+    if (cen.z > TABLE_Z) {
+      table = true;
+      if (n.z > 0.7) face = 'front2';
+      else if (Math.abs(n.x) > 0.7 && cen.x * Math.sign(n.x) > 0.05) face = n.x > 0 ? 'right' : 'left';   // outward only: the inside walls face the centre
+    } else if (Math.abs(cen.z) < 0.1 && n.z > 0.7) face = 'front';                                       // the panel (its back is the toggle_back_panel mesh)
+    tris.push({ t, area, face, table });
+  }
+  if (!tris.some((tr) => tr.table && tr.face && tr.area >= maxArea * 0.002)) return [];                      // no table in this mesh
+  const take = new Map();
+  for (const tr of tris) {
+    if (!tr.face || (tr.table && tr.area < maxArea * 0.002)) continue;
+    if (!take.has(tr.face)) take.set(tr.face, []);
+    take.get(tr.face).push(tr.t);
+  }
+  const used = new Set(); take.forEach((list) => list.forEach((t) => used.add(t)));
+  const rest = []; for (let t = 0; t < nTri; t++) if (!used.has(t)) rest.push(t);
+  const parts = [];
+  take.forEach((list, face) => {
+    const sm = new THREE.Mesh(gatherTriangles(g, list), m.material.clone());
+    sm.name = `${m.name || 'paint'}|${face}`; sm.castShadow = m.castShadow; sm.receiveShadow = m.receiveShadow;
+    sm.position.copy(m.position); sm.quaternion.copy(m.quaternion); sm.scale.copy(m.scale);
+    sm.userData = { ...m.userData, gfxFace: face }; m.parent.add(sm); parts.push(sm);
+  });
+  m.userData.gfxRest = true;                                                                                   // what is left of the mesh is not a face
+  if (rest.length) m.geometry = gatherTriangles(g, rest); else m.visible = false;
+  return parts;
+}
+
 // ── collecting the faces of a model ──────────────────────
 const paintMaterialsOf = (m, name = PAINT_MAT) => (Array.isArray(m.material) ? m.material : [m.material]).filter((mat) => mat && mat.name === name);
 const isSliver = (face, box) => isSide(face) && box.max.z - box.min.z < MIN_FACE;   // the edge of a door leaf, not a panel
@@ -152,7 +199,7 @@ const isSliver = (face, box) => isSide(face) && box.max.z - box.min.z < MIN_FACE
  * Sort every fabric piece of the model into its face.
  * @returns the faces, front and back always present
  */
-function collectFaces(container, meshes, { sided, zFront, zBack, only, horizontal, lightbox, matName }) {
+function collectFaces(container, meshes, { sided, zFront, zBack, only, horizontal, lightbox, console: isConsole, matName }) {
   const faces = Object.fromEntries(FACES.map((f) => [f, emptyFace()]));
   if (horizontal || lightbox) faces.down = emptyFace();
 
@@ -208,6 +255,15 @@ function collectFaces(container, meshes, { sided, zFront, zBack, only, horizonta
         }
         continue;
       }
+      if (isConsole) {                                                                                            // a console: the table's pedestal is carved into faces of its own
+        const parts = m.userData.gfxFace ? [m] : Array.isArray(m.material) ? [] : splitConsole(m, container, mc);
+        for (const sm of parts) {
+          sm.geometry.computeBoundingBox();
+          const smc = toCont(sm, container), sb = sm.geometry.boundingBox.clone().applyMatrix4(smc);
+          put(sm.userData.gfxFace, sm, sm.material, smc, sb);
+        }
+        if (parts.length) continue;                                                                               // (a mesh with no table in it is a flat panel: handled below)
+      }
       const carved = m.userData.gfxFace;
       if (carved) { if (!isSliver(carved, box)) put(carved, m, mat, mc, box); continue; }                         // carved out of a shell earlier
       if (!only && box.max.z - box.min.z <= MAX_SLAB) { put((box.min.z + box.max.z) / 2 >= 0 ? 'front' : 'back', m, mat, mc, box); continue; }   // flat panel
@@ -236,7 +292,7 @@ function aimShaders(faces, { noSnap, lm, rm }) {
       u.uN.value.set(d.n[0], d.n[1], d.n[2]); u.uAxis.value.set(d.r[0], d.r[1], d.r[2]); u.uUp.value.set(d.up[0], d.up[1], d.up[2]);
       const wc = matCenter.get(mat); if (wc) u.uMid.value = wc.x * d.n[0] + wc.y * d.n[1] + wc.z * d.n[2];
       if (isSide(face)) { u.uCenterP.value.set(F.plane, 0, (F.lo + F.hi) / 2); u.uHalfW.value = Math.max((F.hi - F.lo) / 2, 0.001); }
-      else if (noSnap) { u.uCenterP.value.set((F.lo + F.hi) / 2, 0, 0); u.uHalfW.value = Math.max((F.hi - F.lo) / 2, 0.001); }
+      else if (noSnap || face !== baseFace(face)) { u.uCenterP.value.set((F.lo + F.hi) / 2, 0, 0); u.uHalfW.value = Math.max((F.hi - F.lo) / 2, 0.001); }
       else { u.uCenterP.value.set((lm.x + rm.x) / 2, 0, 0); u.uHalfW.value = Math.abs(rm.x - lm.x) / 2; }
     }
   }
@@ -255,14 +311,14 @@ export function ensurePanel(container) {
   if (noSnap && !NOSNAP.test(modelId) && !onFabric && !horizontal) return null;
   container.updateMatrixWorld(true);
 
-  const only = CARVE[modelId], sided = SIDED.test(modelId) || !!only;
+  const only = CARVE[modelId], isConsole = CONSOLE.test(modelId), sided = SIDED.test(modelId) || !!only || isConsole;
   const meshes = [];
   container.traverse((m) => {
     if (!m.isMesh || m.userData.isMeta || !m.geometry || m.userData.gfxRest) return;
     if (paintMaterialsOf(m, matName).length) meshes.push(m);
   });
   const zs = snaps.filter((q) => /^snap_[LR]M/.test(q.name)).map((q) => q.z);
-  const faces = collectFaces(container, meshes, { sided, zFront: zs.length && !onFabric ? Math.max(...zs) : Infinity, zBack: zs.length && !onFabric ? Math.min(...zs) : -Infinity, only, horizontal, lightbox, matName });
+  const faces = collectFaces(container, meshes, { sided, zFront: zs.length && !onFabric && !isConsole ? Math.max(...zs) : Infinity, zBack: zs.length && !onFabric && !isConsole ? Math.min(...zs) : -Infinity, only, horizontal, lightbox, console: isConsole, matName });
   aimShaders(faces, { noSnap, lm, rm });
 
   container.userData.gfxFaces = faces;
@@ -293,7 +349,7 @@ function snapPair(container, direction) {
 export function faceGeo(container, faceId) {
   const F = container.userData.gfxFaces[faceId], direction = baseFace(faceId);
   let { lm, rm } = snapPair(container, direction);
-  if (!lm || !rm || ON_FABRIC.test(container.userData.modelId || '')) { lm = { x: F.lo, z: F.zc }; rm = { x: F.hi, z: F.zc }; }          // no snaps (headers): the ends of the fabric stand in
+  if (!lm || !rm || ON_FABRIC.test(container.userData.modelId || '') || (faceId !== direction && !isSide(direction))) { lm = { x: F.lo, z: F.zc }; rm = { x: F.hi, z: F.zc }; }   // numbered front/back faces (the table of a console) are not on the snap plane          // no snaps (headers): the ends of the fabric stand in
   const ry = container.rotation.y, c = Math.cos(ry), s = Math.sin(ry);
   const world = (x, z) => new THREE.Vector3(container.position.x + x * c + z * s, 0, container.position.z - x * s + z * c);
   const turn = (v) => new THREE.Vector3(v[0] * c + v[2] * s, v[1], -v[0] * s + v[2] * c);      // the piece only turns about the vertical
