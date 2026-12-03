@@ -54,7 +54,14 @@ export function applyGraph(itemGroup, items, graph) {
       const im = gx && gx.img ? getImage(gx.img) : null;
       for (const mat of F.mats) {
         const u = matU.get(mat); if (!u) continue;
-        if (!set || !im || !g.geo.get(key).hasFabric) { u.uHas.value = 0; u.uGfx.value = blankTex; reveals.delete(mat); continue; }
+        if (!set || !im || !g.geo.get(key).hasFabric) {
+          // the graphic is gone: play the paint sweep backwards on the image that was showing, then clear it
+          const r = reveals.get(mat);
+          if (u.uHas.value && !(r && r.out)) { if (u.uReveal.value > 0.001) reveals.set(mat, { t0: now, out: true, from: u.uReveal.value }); else { u.uHas.value = 0; u.uGfx.value = blankTex; reveals.delete(mat); } }
+          else if (!u.uHas.value) { u.uGfx.value = blankTex; reveals.delete(mat); }
+          continue;
+        }
+        { const r = reveals.get(mat); if (r && r.out) { reveals.delete(mat); u.uReveal.value = 1; } }   // it came back (undo) while fading out
         if (mat === F.mats[0]) { const gc = glowColorOf(gx.img), side = face.startsWith('back') ? 'back' : face.startsWith('front') ? 'front' : null; if (gc && side) tints[side].push(gc); }
         const prevTex = u.uGfx.value;
         u.uHas.value = 1; u.uGfx.value = im.tex; u.uS0.value = set.s0.get(key); u.uStripW.value = set.stripW;
@@ -86,6 +93,11 @@ export function tickGraphics(itemGroup, now) {
     for (const F of Object.values(faces)) for (const mat of F.mats) {
       const r = reveals.get(mat), u = matU.get(mat); if (!r || !u) continue;
       const t = Math.min(1, (now - r.t0) / 1150), eased = t < 0.5 ? 4 * t * t * t : 1 - Math.pow(-2 * t + 2, 3) / 2;
+      if (r.out) {                                   // the sweep backwards, from wherever it was
+        u.uReveal.value = r.from * (1 - eased);
+        if (t >= 1) { u.uHas.value = 0; u.uGfx.value = blankTex; u.uReveal.value = 1; reveals.delete(mat); } else busy = true;
+        continue;
+      }
       u.uReveal.value = eased;
       if (t >= 1) reveals.delete(mat); else busy = true;
     }
