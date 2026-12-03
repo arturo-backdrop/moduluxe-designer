@@ -293,14 +293,18 @@ export default function Viewport({ config, floorSize, sceneItems, onSceneItemsCh
     renderer.info.autoReset = false;
     let activeUntil = performance.now() + 2500, shadowDirty = true, lastShadow = 0;
     const wake = (ms = 1200) => { const t = performance.now() + ms; if (t > activeUntil) activeUntil = t; };
-    const dirtyShadows = () => { shadowDirty = true; wake(); };
+    let qualityHold = 0;   // the fps meter ignores the seconds after the scene changes (models loading, shadow redraw): they are not a sign of a slow computer
+    const dirtyShadows = () => { shadowDirty = true; qualityHold = performance.now() + 3000; wake(); };
     const perfQs = new URLSearchParams(window.location.search);
     const MAX_DPR = Math.min(window.devicePixelRatio || 1, 2);
     const DPR_STEPS = [...new Set([MAX_DPR, 1.5, 1.25, 1, 0.85].filter(v => v <= MAX_DPR + 1e-6))].sort((a, b) => b - a);
     const IS_TOUCH = typeof matchMedia !== 'undefined' && matchMedia('(pointer: coarse)').matches;
+    const STEP_AT = (min) => Math.max(0, DPR_STEPS.filter((v) => v >= min - 1e-6).length - 1);   // last tier whose pixel ratio is still >= min
+    const FLOOR = IS_TOUCH ? DPR_STEPS.length - 1 : STEP_AT(1.5);       // on a desktop the app does not go below pixel ratio 1.5 for a mild slowdown…
+    const FLOOR_SLOW = IS_TOUCH ? DPR_STEPS.length - 1 : STEP_AT(1);    // …and not below 1 unless the computer is really slow (< 25 fps)
     const quality = (() => {
       let idx = IS_TOUCH ? Math.min(1, DPR_STEPS.length - 1) : 0, forced = 0;
-      try { const sv = parseInt(localStorage.getItem('moduluxe_quality'), 10); if (sv >= 0 && sv < DPR_STEPS.length) idx = sv; } catch (e) { /* storage unavailable */ }
+      try { localStorage.removeItem('moduluxe_quality'); } catch (e) { /* storage unavailable */ }   // an older build saved the tier: every session now starts at the best one
       const qq = parseInt(perfQs.get('q'), 10); if (qq >= 0 && qq < DPR_STEPS.length) idx = qq;   // ?q=N pins a tier (testing)
       const api = {
         get idx() { return idx; },
@@ -312,7 +316,7 @@ export default function Viewport({ config, floorSize, sceneItems, onSceneItemsCh
           if (key.shadow.mapSize.x !== sz) { key.shadow.mapSize.set(sz, sz); if (key.shadow.map) { key.shadow.map.dispose(); key.shadow.map = null; } }
           dirtyShadows();
         },
-        set(i) { idx = Math.max(0, Math.min(DPR_STEPS.length - 1, i)); try { localStorage.setItem('moduluxe_quality', String(idx)); } catch (e) { /* ignore */ } api.apply(); },
+        set(i) { idx = Math.max(0, Math.min(DPR_STEPS.length - 1, i)); api.apply(); },
         forceHigh() { forced++; if (forced === 1) api.apply(); renderer.shadowMap.needsUpdate = true; },
         restore() { forced = Math.max(0, forced - 1); if (!forced) api.apply(); },
       };
@@ -2912,11 +2916,11 @@ export default function Viewport({ config, floorSize, sceneItems, onSceneItemsCh
       if (perf) perf.frame(now, performance.now() - tr0, busy);
 
       // Adaptive quality: judged only on sustained busy stretches (not on idle ticks, hitches or hidden tabs)
-      if (busy && prevBusy && dt < 250 && now - startT > 8000 && !document.hidden) {
+      if (busy && prevBusy && dt < 250 && now - startT > 8000 && now > qualityHold && !document.hidden) {
         qa.time += dt; qa.frames++;
         if (qa.time >= 2000) {
           const fps = qa.frames / (qa.time / 1000);
-          if (fps < 40 && quality.idx < quality.steps - 1) { quality.set(quality.idx + 1); qa.lastDown = now; qa.goodMs = 0; }
+          if ((fps < 40 && quality.idx < FLOOR) || (fps < 25 && quality.idx < FLOOR_SLOW)) { quality.set(quality.idx + 1); qa.lastDown = now; qa.goodMs = 0; }
           else if (fps >= 57) qa.goodMs += qa.time;
           else qa.goodMs = 0;
           if (qa.goodMs >= 5000 && quality.idx > 0 && now - qa.lastDown > 20000 && now - qa.lastUp > 8000) { quality.set(quality.idx - 1); qa.lastUp = now; qa.goodMs = 0; }
