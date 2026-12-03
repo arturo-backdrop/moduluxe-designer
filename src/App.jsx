@@ -1,6 +1,6 @@
 import React, { useState, useCallback, useEffect, useRef } from 'react';
 import GraphicEditor from './components/GraphicEditor.jsx';
-import { opEnsureSet, opCleanup, opDetach, opAdd, faceKey, clearSavedImages } from './three/graphics/index.js';
+import { opEnsureSet, opCleanup, opRemove, opAdd, faceKey, clearSavedImages } from './three/graphics/index.js';
 import * as gfxApi from './three/graphics/index.js';
 import { CONFIG } from './config.js';
 import { useAutoSave, loadSavedProject, clearSavedProject, getActiveId, setActiveId, startNewSession, getRecents, allSavedImageIds } from './hooks/useAutoSave.js';
@@ -293,11 +293,11 @@ function AppMain() {
     const eng = viewportEngRef.current, graph = eng.gfx.graph(), cur = gfxEditRefApp.current;
     const set = cur && graph.setOfKey.get(cur.key);
     if (!set) return;
-    if (set.keys.includes(key)) {
-      if (set.keys.length === 1) { gfxToast('Keep at least one panel in this graphic.'); return; }
-      setAndPush(prev => opDetach(graph, prev, key));
-      setGfxEdit({ key });
-      gfxToast('This panel now has its own graphic. Upload one for it.');
+    if (set.keys.includes(key)) {                                    // a numbered panel: take it out of this graphic (the last one cannot leave)
+      if (set.keys.length === 1) return;
+      setAndPush(prev => opRemove(graph, prev, key));
+      if (key === cur.key) setGfxEdit({ key: set.keys.find((k) => k !== key) });   // the panel being edited left: carry on with a neighbour
+      gfxToast('Panel removed from this graphic.');
     } else {
       setAndPush(prev => opAdd(graph, prev, set, key));
       gfxToast('Added to this graphic.');
@@ -756,6 +756,7 @@ function AppMain() {
                 edit={gfxEdit}
                 msg={gfxMsg}
                 onSelectKey={gfxSelectKey}
+                onRemovePanel={gfxBadge}
                 onChange={(updater) => setSceneItems(updater)}
                 onCommit={() => pushHistory(sceneItemsRef.current)}
                 onApply={(updater) => setAndPush(updater)}

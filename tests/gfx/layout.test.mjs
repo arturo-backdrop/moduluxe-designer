@@ -9,7 +9,7 @@ import { fileURLToPath, pathToFileURL } from 'node:url';
 
 const here = path.dirname(fileURLToPath(import.meta.url));
 const gfx = await import(pathToFileURL(path.resolve(process.env.GFX || path.join(here, '../../src/three/graphics/index.js'))).href);
-const { buildGraph, opEnsureSet, opAdd, opDetach, opCleanup, canAdd } = gfx;
+const { buildGraph, opEnsureSet, opAdd, opDetach, opRemove, opCleanup, canAdd } = gfx;
 
 // ── builders ──────────────────────────────────────────────
 const fabric = (o) => ({ mats: [{}], meshes: [{ visible: true }], top: 2.4, bot: 0, lo: 0, hi: 0, plane: 0, zc: 0, ...o });
@@ -61,6 +61,8 @@ const result = {};
   const g = buildGraph(scene(cs), lr);
   const mid = opDetach(g, lr, 'b|front');                        // taking the middle one out leaves two sets
   result.rowDetach = { items: stable(mid), sets: sets(cs, mid) };
+  const edge = opRemove(g, lr, 'c|front'), middle = opRemove(g, lr, 'b|front');   // taking a panel out leaves it bare; the others keep the image where it was
+  result.rowRemove = { edge: { items: stable(edge), sets: sets(cs, edge) }, middle: { items: stable(middle), sets: sets(cs, middle) } };
 }
 { // 2. a corner: the second panel is turned a quarter and joins the end of the first
   const cs = [panel('a', 0, 0), panel('b', 0.485, -0.485, Math.PI / 2)], items = joinAll(cs, itemsOf(cs), ['a|front', 'b|front']);

@@ -14,7 +14,7 @@ const fmtFtIn = (m) => {
 
 // Sidebar editor for the graphic on the panels (opens from the panel's radial menu, "Graphic").
 // Everything it changes lives on the scene items (item.gfx), so undo, autosave and presets just work.
-export default function GraphicEditor({ engRef, items, edit, msg, onSelectKey, onChange, onCommit, onApply, onDone }) {
+export default function GraphicEditor({ engRef, items, edit, msg, onSelectKey, onRemovePanel, onChange, onCommit, onApply, onDone }) {
   const gfx = engRef.current.gfx;
   const [graph, setGraph] = useState(() => gfx.graph());
   const [, bump] = useState(0);
@@ -22,6 +22,7 @@ export default function GraphicEditor({ engRef, items, edit, msg, onSelectKey, o
   const [error, setError] = useState('');
   const [over, setOver] = useState(false);
   const [toast, setToast] = useState({ text: '', on: false });
+  const [hoverKey, setHoverKey] = useState(null);       // the numbered panel under the pointer in the unrolled view (shows an ×)
   const stripRef = useRef(null), thumbRef = useRef(null), dragRef = useRef(null);
 
   useEffect(() => gfx.subscribe(setGraph), [gfx]);
@@ -102,6 +103,7 @@ export default function GraphicEditor({ engRef, items, edit, msg, onSelectKey, o
     };
     const ir = img ? { x: mx(g.cx - w / 2), y: my(cy + h / 2), w: w * k, h: h * k } : null;
     if (img) { c.globalAlpha = 0.28; drawImg(ir.x, ir.y, ir.w, ir.h); c.globalAlpha = 1; }
+    const badges = [];
     set.keys.forEach((key, i) => {
       const geo = graph.geo.get(key), x = mx(set.s0.get(key)), y = my(geo.top), tw = geo.w * k, th = Math.max(geo.top - (!geo.down && geo.bot < 0.1 ? 0 : geo.bot), 0.05) * k;
       c.save(); c.beginPath(); c.rect(x, y, tw, th); c.clip();
@@ -116,7 +118,9 @@ export default function GraphicEditor({ engRef, items, edit, msg, onSelectKey, o
       c.fillStyle = geo.hasFabric ? '#b48b31' : '#9a5b00'; c.beginPath(); c.arc(bx, by, 10, 0, Math.PI * 2); c.fill();
       c.strokeStyle = '#fff'; c.lineWidth = 2; c.stroke();
       c.fillStyle = '#fff'; c.font = '700 12px Figtree,system-ui,sans-serif'; c.textAlign = 'center'; c.textBaseline = 'middle';
-      c.fillText(String(i + 1), bx, by + 0.5);
+      const removable = set.keys.length > 1 && key === hoverKey;      // the last panel cannot leave, so it never shows the ×
+      if (removable) { c.font = '700 17px Figtree,system-ui,sans-serif'; c.fillText('×', bx, by + 0.5); } else c.fillText(String(i + 1), bx, by + 0.5);
+      badges.push({ key, x: bx, y: by });
       const nx = set.keys[i + 1];
       if (nx && !set.par.has(nx) && !set.par.has(key) && geo.r.dot(graph.geo.get(nx).r) < 0.99) {
         const cx = x + tw;
@@ -131,8 +135,8 @@ export default function GraphicEditor({ engRef, items, edit, msg, onSelectKey, o
       }
     } else { c.fillStyle = '#8b8678'; c.font = '12px Figtree,system-ui,sans-serif'; c.textAlign = 'center'; c.textBaseline = 'middle'; c.fillText('No image on this graphic yet', cw / 2, ch - 10); }
     dragRef.current = dragRef.current || {};
-    dragRef.current.geom = { k, x0, y0, ir, cx: mx(g.cx), cy: my(cy) };
-  }, [set, graph, img]);
+    dragRef.current.geom = { k, x0, y0, ir, cx: mx(g.cx), cy: my(cy), badges };
+  }, [set, graph, img, hoverKey]);
   useEffect(() => { draw(); }, [draw]);
   useEffect(() => { const cv = stripRef.current; if (!cv) return undefined; const ro = new ResizeObserver(draw); ro.observe(cv); return () => ro.disconnect(); }, [draw]);
 
@@ -143,15 +147,22 @@ export default function GraphicEditor({ engRef, items, edit, msg, onSelectKey, o
     for (let i = 0; i < 4; i++) if (Math.hypot(p.x - hs[i][0], p.y - hs[i][1]) < 11) return { type: 'scale', i };
     return p.x >= x && p.x <= x + w && p.y >= y && p.y <= y + h ? { type: 'move' } : null;
   };
+  const badgeAt = (p) => {                                    // a numbered panel that can be taken out of the graphic
+    const gm = dragRef.current && dragRef.current.geom; if (!gm || !set || set.keys.length < 2) return null;
+    const b = (gm.badges || []).find((q) => Math.hypot(p.x - q.x, p.y - q.y) <= 11);
+    return b ? b.key : null;
+  };
   const onDown = (e) => {
-    const p = pt(e), h = hit(p); if (!h || !set) return;
+    const p = pt(e), bk = badgeAt(p);
+    if (bk) { e.preventDefault(); setHoverKey(null); onRemovePanel && onRemovePanel(bk); return; }
+    const h = hit(p); if (!h || !set) return;
     e.preventDefault(); stripRef.current.setPointerCapture(e.pointerId);
     const gm = dragRef.current.geom, g = set.g;
     dragRef.current.drag = { type: h.type, p0: p, cx: g.cx, oy: g.oy, sc: g.scale, k: gm.k, cxp: gm.cx, cyp: gm.cy, d0: Math.max(4, Math.hypot(p.x - gm.cx, p.y - gm.cy)) };
   };
   const onMove = (e) => {
     const d = dragRef.current && dragRef.current.drag, p = pt(e);
-    if (!d) { const h = hit(p); stripRef.current.style.cursor = !h ? 'default' : h.type === 'move' ? 'move' : (h.i % 2 ? 'nesw-resize' : 'nwse-resize'); return; }
+    if (!d) { const bk = badgeAt(p); if (bk !== hoverKey) setHoverKey(bk); if (bk) { stripRef.current.style.cursor = 'pointer'; return; } const h = hit(p); stripRef.current.style.cursor = !h ? 'default' : h.type === 'move' ? 'move' : (h.i % 2 ? 'nesw-resize' : 'nwse-resize'); return; }
     if (d.type === 'move') patch({ cx: d.cx + (p.x - d.p0.x) / d.k, oy: d.oy - (p.y - d.p0.y) / d.k });
     else patch({ scale: clamp(d.sc * Math.hypot(p.x - d.cxp, p.y - d.cyp) / d.d0, 0.2, 4) });
   };
@@ -217,10 +228,10 @@ export default function GraphicEditor({ engRef, items, edit, msg, onSelectKey, o
 
         <div className={styles.h2}><h2>Unrolled view</h2><span>as seen from this side</span></div>
         <div className={styles.stripWrap}>
-          <canvas ref={stripRef} className={styles.strip} onPointerDown={onDown} onPointerMove={onMove} onPointerUp={onUp} onPointerCancel={onUp} aria-label="The graphic laid out flat across the numbered panels" />
+          <canvas ref={stripRef} className={styles.strip} onPointerDown={onDown} onPointerMove={onMove} onPointerUp={onUp} onPointerCancel={onUp} onPointerLeave={() => setHoverKey(null)} aria-label="The graphic laid out flat across the numbered panels" />
           <div className={`${styles.toast} ${toast.on ? styles.on : ''}`} role="status">{toast.text}</div>
         </div>
-        <p className={styles.hint}>Drag the graphic here or on the panels. Drag a corner to resize. Click a number on a panel to give it its own graphic, or a + to add a neighbor.</p>
+        <p className={styles.hint}>Drag the graphic here or on the panels. Drag a corner to resize. Click a + to add a neighbor, or a number (it turns into an ×) to take that panel out of the graphic.</p>
 
         <div className={`${styles.drop} ${over ? styles.over : ''}`}
           onDragOver={(e) => { e.preventDefault(); setOver(true); }} onDragLeave={() => setOver(false)}

@@ -59,6 +59,11 @@ function removeFace(graph, items, key) {
   });
   return out;
 }
+/**
+ * Take a face out of its graphic and leave it bare. The faces that stay keep the image exactly where it was (nothing is refitted);
+ * taking one from the middle splits the set in two and each part keeps its piece of the image.
+ */
+export function opRemove(graph, items, key) { return removeFace(graph, items, key); }
 /** Give a face its own, empty set (its neighbours keep theirs). */
 export function opDetach(graph, items, key) {
   return setFace(removeFace(graph, items, key), key, freshGfx());

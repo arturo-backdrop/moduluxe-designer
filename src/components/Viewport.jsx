@@ -1735,7 +1735,9 @@ export default function Viewport({ config, floorSize, sceneItems, onSceneItemsCh
       const mk = (key, label, tag, kind) => {
         const el = document.createElement('button');
         el.type = 'button';
-        el.setAttribute('aria-label', kind === 'in' ? `Panel ${label} of this graphic. Click to give it its own graphic.` : 'Add this panel to the graphic');
+        const removable = kind === 'in' && set.keys.length > 1;   // the last panel of a graphic cannot be taken out
+        el.setAttribute('aria-label', kind === 'in' ? (removable ? `Panel ${label} of this graphic. Click to remove it from the graphic.` : `Panel ${label} of this graphic.`) : 'Add this panel to the graphic');
+        if (removable) el.title = 'Remove from this graphic';
         el.style.cssText = 'position:absolute;left:0;top:0;pointer-events:auto;display:flex;flex-direction:column;align-items:center;gap:3px;border:0;background:none;padding:0;cursor:pointer;will-change:transform;font-family:Figtree,system-ui,sans-serif;';
         const dot = document.createElement('span');
         const warn = kind === 'in' && !gfxGraph.geo.get(key).hasFabric;
@@ -1743,6 +1745,7 @@ export default function Viewport({ config, floorSize, sceneItems, onSceneItemsCh
         dot.style.cssText = 'display:grid;place-items:center;width:30px;height:30px;border-radius:50%;font-size:14px;font-weight:700;box-sizing:border-box;' +
           (kind === 'in' ? `background:${warn ? '#9a5b00' : '#b48b31'};color:#fff;border:2px solid #fff;box-shadow:0 2px 8px rgba(60,45,10,.32);`
                          : 'background:#fff;color:#7a5a14;border:2px dashed #b48b31;');
+        if (removable) { el.addEventListener('pointerenter', () => { dot.textContent = '×'; dot.style.fontSize = '20px'; }); el.addEventListener('pointerleave', () => { dot.textContent = label; dot.style.fontSize = '14px'; }); }
         el.appendChild(dot);
         if (tag) { const t = document.createElement('span'); t.textContent = warn ? 'no fabric' : tag; t.style.cssText = `font-size:10.5px;font-weight:700;background:${warn ? '#9a5b00' : '#1f1e1b'};color:#fff;border-radius:999px;padding:1px 8px;white-space:nowrap;`; el.appendChild(t); }
         el.addEventListener('click', () => gfxCbRef.current.onGfxBadge?.(key));
