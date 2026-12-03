@@ -978,6 +978,7 @@ export default function RadialMenu({ x, y, modelName, sockets=[], onAction, onCl
     // ── Open animation ────────────────────────────────────
     state.currentR = 0;
     state.targetR  = getRadius(null);
+    root.dataset.ringR = String(Math.round(state.targetR + 38));   // idle ring + half a button + its label: Viewport keeps the ring clear of the model
     cancelAnimationFrame(state.radiusRaf);
     animateRadius();
 

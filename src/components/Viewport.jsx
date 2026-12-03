@@ -678,17 +678,30 @@ export default function Viewport({ config, floorSize, sceneItems, onSceneItemsCh
       });
     }
     // Project 3D position to screen coords
+    // Radial menu point above a model, in screen space: the ring sits just clear of the model's top on screen,
+    // so the gap follows the model's size (and zoom) and the menu's own radius (published by RadialMenu as data-ring-r).
+    const MENU_GAP = 14;   // px between the model's top and the ring's lowest labels
     function project3D(obj) {
       obj.updateWorldMatrix(true, true);
       const box = new THREE.Box3().setFromObject(obj);
-      const top = new THREE.Vector3();
-      box.getCenter(top);
-      top.y = box.max.y + 1.2;
-      top.project(camera);
       const rect = canvas.getBoundingClientRect();
+      const c = box.getCenter(new THREE.Vector3());
+      let minY = Infinity, behind = false;
+      for (const x of [box.min.x, box.max.x]) for (const y of [box.min.y, box.max.y]) for (const z of [box.min.z, box.max.z]) {
+        const v = new THREE.Vector3(x, y, z);
+        if (v.clone().applyMatrix4(camera.matrixWorldInverse).z >= -0.05) behind = true;
+        v.project(camera);
+        minY = Math.min(minY, (-v.y + 1) / 2 * rect.height + rect.top);
+      }
+      const top = new THREE.Vector3(c.x, box.max.y, c.z);
+      const topV = top.clone().applyMatrix4(camera.matrixWorldInverse);
+      if (topV.z >= -0.05) behind = true;
+      top.project(camera);
+      const ringR = Number(radialMenuWrapperRef?.current?.dataset?.ringR) || 115;
       return {
-        x: (top.x + 1) / 2 * rect.width  + rect.left,
-        y: (-top.y + 1) / 2 * rect.height + rect.top,
+        x: (top.x + 1) / 2 * rect.width + rect.left,
+        y: minY - ringR - MENU_GAP,
+        behind, depth: -topV.z,
       };
     }
 
@@ -728,16 +741,13 @@ export default function Viewport({ config, floorSize, sceneItems, onSceneItemsCh
     }
     /** The point above the model on screen, or null when it is behind the camera or outside the canvas. */
     function abovePointOnScreen(obj) {
-      obj.updateWorldMatrix(true, true);
-      const box = new THREE.Box3().setFromObject(obj), p = box.getCenter(new THREE.Vector3());
-      p.y = box.max.y + 1.2;
-      if (p.clone().applyMatrix4(camera.matrixWorldInverse).z >= -0.05) return null;
       const sp = project3D(obj), rect = canvas.getBoundingClientRect();
+      if (sp.behind) return null;
       if (sp.x < rect.left || sp.x > rect.right || sp.y < rect.top || sp.y > rect.bottom) return null;
-      return { sp, world: p };
+      return { sp, depth: sp.depth };
     }
 
-    function panCameraToShowMenu(sp, world) {
+    function panCameraToShowMenu(sp, depthAt) {
       const vw = window.innerWidth;
       const vh = window.innerHeight;
       const minX = SAFE_AREA.left   + MENU_RADIUS;
@@ -754,7 +764,7 @@ export default function Viewport({ config, floorSize, sceneItems, onSceneItemsCh
 
       // Pixel delta -> world, at the depth of the menu point (not of the orbit target): right for any camera angle
       camera.updateMatrixWorld();
-      const depth = world ? -world.clone().applyMatrix4(camera.matrixWorldInverse).z : camera.position.distanceTo(controls.target);
+      const depth = depthAt || camera.position.distanceTo(controls.target);
       const fovRad = camera.fov * Math.PI / 180;
       const rectH = canvas.getBoundingClientRect().height || vh;
       const unitsPerPx = 2 * Math.tan(fovRad / 2) * Math.max(depth, 0.1) / rectH;
@@ -1680,7 +1690,7 @@ export default function Viewport({ config, floorSize, sceneItems, onSceneItemsCh
       if (above) {
         menuAnchor = null;
         sp = above.sp;
-        panCameraToShowMenu(sp, above.world);
+        panCameraToShowMenu(sp, above.depth);
       } else {
         sourceObj.updateWorldMatrix(true, true);
         const wp = clickPoint ? clickPoint.clone() : new THREE.Box3().setFromObject(sourceObj).getCenter(new THREE.Vector3());
@@ -2966,7 +2976,7 @@ export default function Viewport({ config, floorSize, sceneItems, onSceneItemsCh
         const selObj = itemGroup.children.find(x => x.userData.uid === engRef.current.selectedUidRef.current);
         if (selObj) {
           const sp = menuScreenPoint(selObj);
-          if (sp) {
+          if (sp && !sp.behind) {
             radialMenuWrapperRef.current.style.left = sp.x + 'px';
             radialMenuWrapperRef.current.style.top  = sp.y + 'px';
           }
