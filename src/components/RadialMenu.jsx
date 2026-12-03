@@ -5,6 +5,7 @@ import { CONFIG } from '../config';
 const CFG = {
   baseRadius:           65,
   radiusPerBtn:         5,
+  minLabelGap:          80,
   radiusSpeed:          0.13,
   closeAnimDuration:    280,
   closeMinScale:        0.3,
@@ -478,7 +479,11 @@ export default function RadialMenu({ x, y, modelName, sockets=[], onAction, onCl
     }
 
     function getRadius(active) {
-      const base = CFG.baseRadius + Math.max(0, state.buttons.length-4)*CFG.radiusPerBtn;
+      const n = state.buttons.length;
+      // Open the ring enough that neighbouring labels don't overlap: the chord
+      // between two adjacent buttons must be at least CFG.minLabelGap px.
+      const byGap = n > 1 ? CFG.minLabelGap / (2 * Math.sin(Math.PI / n)) : 0;
+      const base = Math.max(CFG.baseRadius + Math.max(0, n-4)*CFG.radiusPerBtn, byGap);
       if (!active) return base;
       // Measure actual card size to ensure buttons clear it
       if (state.cardEl) {
