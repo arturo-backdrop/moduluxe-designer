@@ -49,10 +49,24 @@ const DOOR_BASE = [
   { id:'del',   icon:'ti-trash',       label:'Delete', hasProps:false, size:42 },
 ];
 
-// Distribute buttons evenly around 360°, starting from -90° (top)
-function distributeAngles(btns, startAngle = -90) {
-  const step = 360 / btns.length;
-  return btns.map((b, i) => ({ ...b, angle: startAngle + step * i }));
+// Fixed counter-clockwise order starting from Delete, which is anchored at the
+// bottom (90°). Standard actions keep the same order (and roughly the same
+// angle) on every model; model-specific sockets fill the rest of the ring.
+// Buttons stay evenly spaced, so the ring still grows/shrinks with the count.
+const ACTION_ORDER = ['del', 'dup', 'rotate', 'graphic', 'color', 'props', 'array'];
+const ANCHOR_ANGLE = 90; // bottom
+
+function distributeAngles(btns) {
+  const rank = id => { const i = ACTION_ORDER.indexOf(id); return i < 0 ? ACTION_ORDER.length : i; };
+  // Stable sort: actions by fixed rank, sockets after them in manifest order
+  const ordered = btns.map((b, i) => ({ b, i }))
+    .sort((x, y) => rank(x.b.id) - rank(y.b.id) || x.i - y.i)
+    .map(x => x.b);
+  const step = 360 / ordered.length;
+  const placed = ordered.map((b, i) => ({ ...b, angle: ANCHOR_ANGLE - step * i }));
+  // Array order drives keyboard navigation: sort clockwise starting at the top
+  const norm = a => ((a + 90) % 360 + 360) % 360;
+  return placed.sort((x, y) => norm(x.angle) - norm(y.angle));
 }
 
 function buildButtons(sockets=[], itemType=null, paintable=true, graphic=false) {
@@ -80,8 +94,8 @@ function buildButtons(sockets=[], itemType=null, paintable=true, graphic=false) 
     return { id: `group_${label}`, icon: BEHAVIOR_ICONS[members[0].behavior]||'ti-bulb',
       label, size: 48, hasProps: true, socketGroup: members };
   });
-  // Sockets first, then base actions — all distributed evenly
-  const merged = [...socketBtns, ...baseActions];
+  // Base actions in fixed order from the bottom, sockets fill the rest — evenly spaced
+  const merged = [...baseActions, ...socketBtns];
   return distributeAngles(merged);
 }
 
