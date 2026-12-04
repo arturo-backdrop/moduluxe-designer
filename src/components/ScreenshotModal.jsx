@@ -11,8 +11,33 @@ const btnBase = {
 const safeFileName = (name) =>
   (name || '').replace(/[\\/:*?"<>|]+/g, '').replace(/\s+/g, ' ').trim().replace(/\.png$/i, '') || 'Booth';
 
+// Names already saved from this browser (the browser can't see the Downloads
+// folder), newest first. Used to suggest the next free number.
+const KEY = 'screenshot_names';
+const loadNames = () => { try { const a = JSON.parse(localStorage.getItem(KEY)); return Array.isArray(a) ? a : []; } catch { return []; } };
+const rememberName = (n) => {
+  try { localStorage.setItem(KEY, JSON.stringify([n, ...loadNames().filter(x => x.toLowerCase() !== n.toLowerCase())].slice(0, 100))); } catch { /* storage unavailable */ }
+};
+const baseOf = (n) => n.replace(/\s+\d+$/, '');   // "Front view 3" -> "Front view"
+// First free name for a base: "Base", then "Base 2", "Base 3"... after the highest one used.
+const nextName = (name, used) => {
+  const base = baseOf(safeFileName(name));
+  const lower = used.map(u => u.toLowerCase());
+  if (!lower.includes(base.toLowerCase())) return base;
+  let max = 1;
+  used.forEach(u => {
+    if (baseOf(u).toLowerCase() !== base.toLowerCase()) return;
+    const m = u.match(/\s(\d+)$/);
+    if (m) max = Math.max(max, +m[1]);
+  });
+  return `${base} ${max + 1}`;
+};
+
 export default function ScreenshotModal({ dataUrl, defaultName, onSave, onRetake, onClose }) {
-  const [name, setName] = useState(defaultName || '');
+  const [used] = useState(loadNames);
+  const [name, setName] = useState(() => nextName(defaultName || 'Booth', used));
+  // Last 5 distinct names (ignoring the number) shown as quick picks
+  const recent = [...new Map(used.map(u => [baseOf(u).toLowerCase(), baseOf(u)])).values()].slice(0, 5);
   useEffect(() => {
     const onKey = (e) => { if (e.key === 'Escape') onClose(); };
     window.addEventListener('keydown', onKey);
@@ -22,7 +47,9 @@ export default function ScreenshotModal({ dataUrl, defaultName, onSave, onRetake
   const save = () => {
     const a = document.createElement('a');
     a.href = dataUrl;
-    a.download = `${safeFileName(name)}.png`;
+    const final = safeFileName(name);
+    rememberName(final);
+    a.download = `${final}.png`;
     document.body.appendChild(a);
     a.click();
     a.remove();
@@ -69,6 +96,17 @@ export default function ScreenshotModal({ dataUrl, defaultName, onSave, onRetake
                 }} />
               <span style={{ fontSize: '0.875rem', color: '#bbb', padding: '0 0.75rem 0 0.15rem' }}>.png</span>
             </div>
+            {recent.length > 0 && (
+              <div style={{ display: 'flex', flexWrap: 'wrap', alignItems: 'center', gap: '0.375rem', marginTop: '0.2rem' }}>
+                <span style={{ fontSize: '0.6875rem', color: '#aaa' }}>Used before:</span>
+                {recent.map(r => (
+                  <button key={r} type="button" onClick={() => setName(nextName(r, used))}
+                    style={{ ...btnBase, fontSize: '0.75rem', padding: '0.2rem 0.6rem', borderRadius: '2rem', background: '#f5f5f5', color: '#555', maxWidth: '100%', overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>
+                    {r}
+                  </button>
+                ))}
+              </div>
+            )}
           </div>
 
           <div style={{ display: 'flex', gap: '0.625rem' }}>
