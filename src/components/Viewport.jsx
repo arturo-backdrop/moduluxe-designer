@@ -1,5 +1,6 @@
 import React, { useEffect, useRef } from 'react';
 import * as THREE from 'three';
+import { viewfinderRect } from '../viewfinder.js';
 import { OrbitControls } from 'three/examples/jsm/controls/OrbitControls.js';
 import { matU, LIT_EMISSIVE_INTENSITY } from '../three/graphics/shader.js';
 import { ensurePanel, hasFaceAbove, opRowRefit, isGraphicPanel, buildGraph, applyGraph, tickGraphics, graphSignature, faceKey, splitKey, canAdd, opUpdate, onImagesChanged, ensureImages, usedImageIds, setMaxTexture, gfxMemoryMB, baseFace, ARCH } from '../three/graphics/index.js';
@@ -2669,6 +2670,38 @@ export default function Viewport({ config, floorSize, sceneItems, onSceneItemsCh
         subscribe: (fn) => { gfxSubs.add(fn); return () => gfxSubs.delete(fn); },
       },
       internals: () => ({ THREE, scene, renderer, camera, key }),   // for tests and diagnostics (reached only through ?test)
+      // Renders one frame and returns the 4:3 viewfinder region as a PNG data URL.
+      // scale > 1 renders at a higher pixel ratio for a sharper image (capped by
+      // maxWidth and the GPU's limits), then restores the live viewport.
+      captureFrame: ({ scale = 1, maxWidth = 3200 } = {}) => {
+        const cv = canvasRef.current;
+        if (!cv) return null;
+        quality.forceHigh();
+        const size   = renderer.getSize(new THREE.Vector2());
+        const basePr = renderer.getPixelRatio();
+        const r      = viewfinderRect(size.x, size.y);
+        const maxTex = renderer.capabilities.maxTextureSize || 4096;
+        const pr = Math.max(basePr, Math.min(basePr * scale, maxWidth / r.w, maxTex / size.x, maxTex / size.y));
+        const prevHandles = handleGroup.visible;
+        handleGroup.visible = false;
+        try {
+          if (pr !== basePr) renderer.setPixelRatio(pr);
+          renderer.render(bgScene, bgCam);
+          renderer.autoClear = false;
+          renderer.render(scene, camera);
+          renderer.autoClear = true;
+          const out = document.createElement('canvas');
+          out.width = Math.round(r.w * pr); out.height = Math.round(r.h * pr);
+          out.getContext('2d').drawImage(cv, Math.round(r.x * pr), Math.round(r.y * pr), out.width, out.height, 0, 0, out.width, out.height);
+          return out.toDataURL('image/png');
+        } finally {
+          renderer.autoClear = true;
+          if (renderer.getPixelRatio() !== basePr) renderer.setPixelRatio(basePr);
+          handleGroup.visible = prevHandles;
+          quality.restore();
+          wake();
+        }
+      },
       captureScreenshot: () => {
         quality.forceHigh();
         try {

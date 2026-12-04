@@ -36,7 +36,7 @@ const DRAW_TOOLS = [
   },
 ];
 
-export default function Toolbar({ mode, activeTool, onToolChange, units, onUnitsChange, onModeChange }) {
+export default function Toolbar({ mode, activeTool, onToolChange, units, onUnitsChange, onModeChange, onScreenshot }) {
   const activeDrawTool = DRAW_TOOLS.find(t => t.id === activeTool);
 
   return (
@@ -134,6 +134,21 @@ export default function Toolbar({ mode, activeTool, onToolChange, units, onUnits
           </span>
           <span className={styles.toolLabel}>-</span>
         </button>
+
+        {/* Screenshot */}
+        {onScreenshot && (
+          <>
+            <div className={styles.divider} />
+            <button className={styles.toolBtn} title="Take a screenshot" aria-label="Take a screenshot" onClick={onScreenshot}>
+              <span className={styles.toolIcon}>
+                <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
+                  <path d="M23 19a2 2 0 0 1-2 2H3a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h4l2-3h6l2 3h4a2 2 0 0 1 2 2z"/>
+                  <circle cx="12" cy="13" r="4"/>
+                </svg>
+              </span>
+            </button>
+          </>
+        )}
       </div>
 
 

@@ -23,6 +23,8 @@ import BottomBar   from './components/BottomBar.jsx';
 import QuotePanel     from './components/QuotePanel.jsx';
 import AIRenderModal   from './components/AIRenderModal.jsx';
 import AIRenderLoading from './components/AIRenderLoading.jsx';
+import CaptureOverlay  from './components/CaptureOverlay.jsx';
+import ScreenshotModal from './components/ScreenshotModal.jsx';
 import VideoWidget from './components/VideoWidget.jsx';
 
 const styles = {
@@ -76,7 +78,8 @@ function AppMain() {
   const viewportEngRef       = useRef(null);
   // handle for the headless regression tests (tests/), only when the page is opened with ?test
   useEffect(() => { if (new URLSearchParams(location.search).has('test')) window.__moduluxe = { eng: () => viewportEngRef.current, gfx: gfxApi, setItems: setSceneItems, openGraphic: (uid) => openGraphic(uid) }; }, []);
-  const [captureMode,    setCaptureMode]    = useState(false);
+  const [captureMode,    setCaptureMode]    = useState(null);  // null | 'ai' | 'screenshot'
+  const [screenshot,     setScreenshot]     = useState(null);  // PNG data URL shown in ScreenshotModal
   const [overlapPrompt,  setOverlapPrompt]  = useState(null); // preset waiting for "place it on top?" answer
   const [hoverTooltip,  setHoverTooltip]   = useState(null); // {x,y} | null
   const [aiCapture,     setAiCapture]      = useState(null);  // base64 PNG
@@ -555,145 +558,27 @@ function AppMain() {
           radialMenuWrapperRef={radialMenuWrapperRef}
           engRef={viewportEngRef}
           onSelect={() => checkTourAction('select_object')}
-          captureMode={captureMode || aiLoading}
+          captureMode={!!captureMode || aiLoading}
           gfxEdit={gfxEdit}
           onGfxPick={gfxSelectKey}
           onGfxBadge={gfxBadge}
         />
       </div>
 
-      {/* AI Render — Capture Mode overlay */}
+      {/* Camera framing mode — shared by the AI render and the screenshot */}
       {captureMode && (
-        <div style={{ position: 'absolute', inset: 0, zIndex: 20, pointerEvents: 'none', animation: 'captureOverlayIn 0.4s ease' }}>
-          {/* Dark mask — top */}
-          <div style={{ position: 'absolute', top: 0, left: 0, right: 0, bottom: '15%', clipPath: 'inset(0 0 calc(100% - (100% - 30%) / 2 * 1) 0)', pointerEvents: 'none' }} />
-
-          {/* SVG mask 4:3 viewfinder — calculado en JS para pixel-perfect */}
-          {(() => {
-            const vw = window.innerWidth, vh = window.innerHeight;
-            const frameW = Math.round(Math.min(vw * 0.72, vh * 0.72 * 4/3));
-            const frameH = Math.round(frameW * 3/4);
-            const fx = Math.round((vw - frameW) / 2);
-            const fy = Math.round((vh - frameH) / 2) - Math.round(vh * 0.04);
-            const c = 22; // corner line length
-            const r = 10; // border radius
-            return (
-              <svg style={{ position: 'absolute', inset: 0, width: '100%', height: '100%', pointerEvents: 'none' }}>
-                <defs>
-                  <mask id="vfMask">
-                    <rect width="100%" height="100%" fill="white"/>
-                    <rect x={fx} y={fy} width={frameW} height={frameH} rx={r} fill="black"/>
-                  </mask>
-                </defs>
-                <rect width="100%" height="100%" fill="rgba(0,0,0,0.62)" mask="url(#vfMask)"/>
-                {/* Esquinas */}
-                {[[fx,fy,1,1],[fx+frameW,fy,-1,1],[fx,fy+frameH,1,-1],[fx+frameW,fy+frameH,-1,-1]].map(([x,y,dx,dy],i)=>(
-                  <g key={i}>
-                    <line x1={x} y1={y} x2={x+dx*c} y2={y} stroke="white" strokeWidth="2.5" strokeLinecap="round"/>
-                    <line x1={x} y1={y} x2={x} y2={y+dy*c} stroke="white" strokeWidth="2.5" strokeLinecap="round"/>
-                  </g>
-                ))}
-              </svg>
-            );
-          })()}
-
-          {/* Banner inferior */}
-          <div style={{
-            position: 'absolute', bottom: 0, left: 0, right: 0,
-            display: 'flex', alignItems: 'center', justifyContent: 'center',
-            gap: '0.75rem',
-            padding: '1.25rem 2rem',
-            background: 'linear-gradient(to top, rgba(0,0,0,0.75) 0%, transparent 100%)',
-            pointerEvents: 'all',
-            animation: 'captureBannerIn 0.45s cubic-bezier(0.22,1,0.36,1)',
-          }}>
-            <div style={{ display: 'flex', flexDirection: 'column', alignItems: 'center', gap: '0.2rem', marginRight: '0.25rem' }}>
-              <span style={{
-                color: 'white', fontSize: '0.9375rem', fontWeight: 400,
-                fontFamily: "'Figtree', sans-serif",
-                textShadow: '0 1px 4px rgba(0,0,0,0.5)',
-              }}>
-                Position your booth, then capture
-              </span>
-              <span style={{
-                color: 'rgba(255,255,255,0.55)', fontSize: '0.75rem', fontWeight: 400,
-                fontFamily: "'Figtree', sans-serif",
-                textShadow: '0 1px 4px rgba(0,0,0,0.5)',
-              }}>
-                💡 Tip: use a front or side angle for best results
-              </span>
-            </div>
-            {/* Zoom controls */}
-            {[{detail:1,title:'Zoom in',path:<><circle cx="11" cy="11" r="8"/><line x1="21" y1="21" x2="16.65" y2="16.65"/><line x1="11" y1="8" x2="11" y2="14"/><line x1="8" y1="11" x2="14" y2="11"/></>},{detail:-1,title:'Zoom out',path:<><circle cx="11" cy="11" r="8"/><line x1="21" y1="21" x2="16.65" y2="16.65"/><line x1="8" y1="11" x2="14" y2="11"/></>}].map(({detail,title,path})=>(
-              <button key={detail} title={title}
-                onClick={() => window.dispatchEvent(new CustomEvent('viewport:zoom', { detail }))}
-                style={{
-                  background: 'rgba(255,255,255,0.15)', color: 'white',
-                  border: '1.5px solid rgba(255,255,255,0.4)',
-                  borderRadius: '0.75rem', padding: '0.45rem 0.7rem',
-                  cursor: 'pointer', backdropFilter: 'blur(8px)',
-                  display: 'flex', alignItems: 'center', justifyContent: 'center',
-                }}>
-                <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="white" strokeWidth="2.5" strokeLinecap="round">{path}</svg>
-              </button>
-            ))}
-            <button onClick={() => setCaptureMode(false)} style={{
-              background: 'rgba(255,255,255,0.15)', color: 'white',
-              border: '1.5px solid rgba(255,255,255,0.4)',
-              borderRadius: '0.75rem', padding: '0.5rem 1.25rem',
-              fontFamily: "'Figtree', sans-serif", fontWeight: 400, fontSize: '0.875rem',
-              cursor: 'pointer', backdropFilter: 'blur(8px)',
-            }}>Cancel</button>
-            <button onClick={() => {
-              const canvas = document.querySelector('canvas');
-              if (!canvas) return;
-              // 4:3 crop matching the viewfinder — use canvas internal resolution
-              const dpr = window.devicePixelRatio || 1;
-              const vw = canvas.width, vh = canvas.height;
-              const cssW = vw / dpr, cssH = vh / dpr;
-              const frameW = Math.round(Math.min(cssW * 0.72, cssH * 0.72 * 4/3));
-              const frameH = Math.round(frameW * 3/4);
-              const fx = Math.round((cssW - frameW) / 2);
-              const fy = Math.round((cssH - frameH) / 2) - Math.round(cssH * 0.04);
-              const x = Math.round(fx * dpr);
-              const y = Math.round(fy * dpr);
-              const w = Math.round(frameW * dpr);
-              const h = Math.round(frameH * dpr);
-              // Force render then read buffer on next frame
-              viewportEngRef.current?.captureScreenshot?.();
-              requestAnimationFrame(() => {
-                const tmp = document.createElement('canvas');
-                tmp.width = w; tmp.height = h;
-                const ctx = tmp.getContext('2d');
-                ctx.drawImage(canvas, x, y, w, h, 0, 0, w, h);
-                const img = tmp.toDataURL('image/png');
-                setAiCapture(img);
-                setCaptureMode(false);
-                setAiModalOpen(true);
-              });
-            }} style={{
-              background: '#b48b31', color: 'white',
-              border: 'none',
-              borderRadius: '0.75rem', padding: '0.5rem 1.5rem',
-              fontFamily: "'Figtree', sans-serif", fontWeight: 400, fontSize: '0.875rem',
-              cursor: 'pointer',
-            }}>Capture & Continue</button>
-          </div>
-        </div>
-      )}
-
-      {/* Capture mode animations */}
-      {captureMode && (
-        <style>{`
-          @keyframes captureOverlayIn {
-            from { opacity: 0; }
-            to   { opacity: 1; }
-          }
-          @keyframes captureBannerIn {
-            from { opacity: 0; transform: translateY(1.5rem); }
-            to   { opacity: 1; transform: translateY(0); }
-          }
-        `}</style>
+        <CaptureOverlay
+          tip={captureMode === 'ai' ? '💡 Tip: a three-quarter (3/4) angle works best' : null}
+          onCancel={() => setCaptureMode(null)}
+          onCapture={() => {
+            const shot = captureMode === 'screenshot';
+            const img = viewportEngRef.current?.captureFrame?.({ scale: shot ? 2 : 1 });
+            if (!img) return;
+            setCaptureMode(null);
+            if (shot) setScreenshot(img);
+            else { setAiCapture(img); setAiModalOpen(true); }
+          }}
+        />
       )}
 
       {/* UI — floats over viewport */}
@@ -722,6 +607,7 @@ function AppMain() {
             units={units}
             onUnitsChange={setUnits}
             onModeChange={(m) => { setMode(m); }}
+            onScreenshot={() => { viewportEngRef.current?.clearSelection?.(); setRadialMenu(null); setCaptureMode('screenshot'); }}
           />
           )}
         </div>
@@ -827,7 +713,7 @@ function AppMain() {
                 viewportEngRef.current?.clearSelection?.();
                 return viewportEngRef.current?.captureCorners?.({ w: floorSize?.w, d: floorSize?.d }) || [];
               }}
-              onAIRender={() => { viewportEngRef.current?.clearSelection?.(); setCaptureMode(true); }} />
+              onAIRender={() => { viewportEngRef.current?.clearSelection?.(); setCaptureMode('ai'); }} />
             <VideoWidget config={CONFIG} />
           </div>
         </div>
@@ -1163,13 +1049,24 @@ function AppMain() {
         />
       )}
 
+      {/* Screenshot preview — Save downloads, Take another goes back to framing */}
+      {screenshot && (
+        <ScreenshotModal
+          dataUrl={screenshot}
+          defaultName={projectName}
+          onSave={() => setScreenshot(null)}
+          onRetake={() => { setScreenshot(null); setCaptureMode('screenshot'); }}
+          onClose={() => setScreenshot(null)}
+        />
+      )}
+
       {/* AI Render Modal — mounted at root level, above everything */}
       {aiModalOpen && (
         <AIRenderModal
           captureDataUrl={aiCapture}
           exiting={aiModalExiting}
           onClose={() => setAiModalOpen(false)}
-          onRecapture={() => { setAiModalOpen(false); setCaptureMode(true); }}
+          onRecapture={() => { setAiModalOpen(false); setCaptureMode('ai'); }}
           onGenerate={(payload) => {
             setAiModalExiting(true);
             setTimeout(() => {
