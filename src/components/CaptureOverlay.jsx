@@ -9,6 +9,8 @@ const ZOOM_BTNS = [
   { detail: -1, title: 'Zoom out', path: <><circle cx="11" cy="11" r="8"/><line x1="21" y1="21" x2="16.65" y2="16.65"/><line x1="8" y1="11" x2="14" y2="11"/></> },
 ];
 
+const IS_TOUCH = typeof matchMedia !== 'undefined' && matchMedia('(pointer: coarse)').matches;
+
 export default function CaptureOverlay({ title = 'Position your booth, then capture', tip, confirmLabel = 'Capture & Continue', onCancel, onCapture }) {
   const [win, setWin] = useState({ w: window.innerWidth, h: window.innerHeight });
   useEffect(() => {
@@ -39,6 +41,24 @@ export default function CaptureOverlay({ title = 'Position your booth, then capt
             </g>
           ))}
         </svg>
+
+        {/* Camera controls hint — same pill style as the toolbar hints */}
+        <div style={{
+          position: 'absolute', left: 0, right: 0, bottom: '5.25rem',
+          display: 'flex', justifyContent: 'center', pointerEvents: 'none',
+          animation: 'captureBannerIn 0.45s cubic-bezier(0.22,1,0.36,1)',
+        }}>
+          <div style={{
+            fontFamily: "'Figtree', sans-serif", fontSize: '0.6875rem', color: 'white',
+            background: 'rgba(0,0,0,0.55)', backdropFilter: 'blur(4px)',
+            borderRadius: '2rem', padding: '0.3rem 0.875rem',
+            letterSpacing: '0.02em', whiteSpace: 'nowrap',
+          }}>
+            {IS_TOUCH
+              ? 'Orbit: one finger · Pan & zoom: two fingers'
+              : 'Orbit: left click + drag · Pan: right click + drag · Zoom: scroll'}
+          </div>
+        </div>
 
         {/* Bottom banner */}
         <div style={{
