@@ -25,6 +25,7 @@ import AIRenderModal   from './components/AIRenderModal.jsx';
 import AIRenderLoading from './components/AIRenderLoading.jsx';
 import CaptureOverlay  from './components/CaptureOverlay.jsx';
 import ScreenshotModal from './components/ScreenshotModal.jsx';
+import { addWatermark } from './watermark.js';
 import VideoWidget from './components/VideoWidget.jsx';
 
 const styles = {
@@ -578,7 +579,7 @@ function AppMain() {
             const img = viewportEngRef.current?.captureFrame?.({ scale: shot ? 2 : 1 });
             if (!img) return;
             setCaptureMode(null);
-            if (shot) setScreenshot(img);
+            if (shot) addWatermark(img).then(setScreenshot).catch(() => setScreenshot(img));   // watermark only on screenshots, the AI render input stays clean
             else { setAiCapture(img); setAiModalOpen(true); }
           }}
         />
