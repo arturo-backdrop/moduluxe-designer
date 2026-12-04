@@ -57,3 +57,15 @@ export const MAX_SLAB = 0.25;      // thickest fabric piece taken as a panel fac
 export const JOIN_TOL = 0.2;       // face ends closer than this are "touching"
 export const V_TOL = 0.05;         // a face sits on top of another when its bottom meets the other's top within this…
 export const STACK_TOL = 0.15;     // …and both ends line up within this
+
+/** Wrap an angle to [-180, 180). */
+export const normDeg = (d) => ((((d + 180) % 360) + 360) % 360) - 180;
+/**
+ * How a graphic lies on the strip: its clockwise angle in degrees and the image's own (unturned) size, before `scale`.
+ * Old saves have no `deg`: they kept quarter turns in `rot` and the turned box in bw/bh (a quarter turn swapped them).
+ */
+export function gfxPose(g) {
+  if (g.deg != null) return { deg: g.deg, iw: g.bw, ih: g.bh };
+  const q = g.rot || 0;
+  return { deg: normDeg(q * 90), iw: q % 2 ? g.bh : g.bw, ih: q % 2 ? g.bw : g.bh };
+}

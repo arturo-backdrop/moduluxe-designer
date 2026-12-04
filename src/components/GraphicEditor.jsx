@@ -2,12 +2,41 @@ import React, { useState, useEffect, useRef, useCallback } from 'react';
 import styles from './GraphicEditor.module.css';
 import {
   ingestFile, ingestPdfPage, registerImage, getImage, onImagesChanged,
-  opEnsureSet, opAssignImage, opUpdate, opRefit, opRotate, opClearImage, faceKey, splitKey, GfxError, ALL_FACES, FACE_LABEL, baseFace,
+  opEnsureSet, opAssignImage, opUpdate, opRefit, opRotate, opRotateTo, opClearImage, gfxPose, faceKey, splitKey, GfxError, ALL_FACES, FACE_LABEL, baseFace,
 } from '../three/graphics/index.js';
 
 const IN = 0.0254;
 const Chevron = () => <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M15 5l-7 7 7 7" /></svg>;
 const clamp = (v, a, b) => Math.min(b, Math.max(a, v));
+const trim = (v) => String(Math.round(v * 10) / 10);
+
+// A number that can be typed over: shows `value` until focused, applies on Enter or when leaving the field (Esc cancels).
+function NumField({ id, value, min, max, unit, onSet }) {
+  const [text, setText] = useState(null);           // null = not editing, show the live value
+  const apply = () => {
+    if (text === null) return;
+    const v = parseFloat(String(text).replace(',', '.'));
+    setText(null);
+    if (Number.isFinite(v)) onSet(clamp(v, min, max));
+  };
+  return (
+    <span className={styles.num}>
+      <input id={id} type="text" inputMode="decimal" value={text ?? trim(value)} aria-label={unit ? `Value in ${unit}` : undefined}
+        onFocus={(e) => { setText(trim(value)); e.target.select(); }}
+        onChange={(e) => setText(e.target.value)} onBlur={apply}
+        onKeyDown={(e) => {
+          if (e.key === 'Enter') { e.preventDefault(); apply(); e.target.blur(); }
+          else if (e.key === 'Escape') { e.stopPropagation(); setText(null); e.target.blur(); }
+          else if (e.key === 'ArrowUp' || e.key === 'ArrowDown') {
+            e.preventDefault();
+            const cur = parseFloat(text ?? value), step = (e.shiftKey ? 10 : 1) * (e.key === 'ArrowUp' ? 1 : -1);
+            const v = clamp((Number.isFinite(cur) ? cur : value) + step, min, max); setText(trim(v)); onSet(v);
+          }
+        }} />
+      {unit && <i>{unit}</i>}
+    </span>
+  );
+}
 const fmtFtIn = (m) => {
   const inches = m / IN, ft = Math.floor(inches / 12 + 1e-6), r = inches - ft * 12;
   return `${ft} ft ${r.toFixed(1).replace(/\.0$/, '')} in`;
@@ -97,14 +126,15 @@ export default function GraphicEditor({ engRef, items, edit, msg, onSelectKey, o
     const pad = 16, top = 24, k = Math.min((cw - 2 * pad) / set.stripW, (ch - pad - top) / set.h);
     const x0 = (cw - set.stripW * k) / 2, y0 = top + ((ch - pad - top) - set.h * k) / 2;
     const mx = (s) => x0 + s * k, my = (y) => y0 + (set.top - y) * k;
-    const g = set.g, w = g.bw * g.scale, h = g.bh * g.scale, cy = g.oy + set.bot + set.h / 2;
-    const drawImg = (x, y, w, h) => {                  // the image, turned by the set's quarter turns
-      const r = g.rot || 0; if (!r) { c.drawImage(img.canvas, x, y, w, h); return; }
-      c.save(); c.translate(x + w / 2, y + h / 2); c.rotate(r * Math.PI / 2);
-      c.drawImage(img.canvas, r % 2 ? -h / 2 : -w / 2, r % 2 ? -w / 2 : -h / 2, r % 2 ? h : w, r % 2 ? w : h); c.restore();
-    };
-    const ir = img ? { x: mx(g.cx - w / 2), y: my(cy + h / 2), w: w * k, h: h * k } : null;
-    if (img) { c.globalAlpha = 0.28; drawImg(ir.x, ir.y, ir.w, ir.h); c.globalAlpha = 1; }
+    const g = set.g, P = gfxPose(g), cy = g.oy + set.bot + set.h / 2, a = (P.deg * Math.PI) / 180;
+    // the image on the canvas: centre, own size in px and its clockwise turn (canvas y points down, so a positive turn is clockwise)
+    const ir = img ? { cx: mx(g.cx), cy: my(cy), w: P.iw * g.scale * k, h: P.ih * g.scale * k, a } : null;
+    if (ir) ir.corners = [[-1, -1], [1, -1], [1, 1], [-1, 1]].map(([sx, sy]) => {
+      const lx = (sx * ir.w) / 2, ly = (sy * ir.h) / 2;
+      return [ir.cx + lx * Math.cos(a) - ly * Math.sin(a), ir.cy + lx * Math.sin(a) + ly * Math.cos(a)];
+    });
+    const drawImg = () => { c.save(); c.translate(ir.cx, ir.cy); c.rotate(a); c.drawImage(img.canvas, -ir.w / 2, -ir.h / 2, ir.w, ir.h); c.restore(); };
+    if (img) { c.globalAlpha = 0.28; drawImg(); c.globalAlpha = 1; }
     const badges = [];
     set.keys.forEach((key, i) => {
       const geo = graph.geo.get(key), x = mx(set.s0.get(key)), y = my(geo.top), tw = geo.w * k, th = Math.max(geo.top - (!geo.down && geo.bot < 0.1 ? 0 : geo.bot), 0.05) * k;
@@ -113,7 +143,7 @@ export default function GraphicEditor({ engRef, items, edit, msg, onSelectKey, o
       if (!geo.hasFabric) {
         c.strokeStyle = 'rgba(154,91,0,.35)'; c.lineWidth = 1.2;
         for (let d = -th; d < tw + th; d += 9) { c.beginPath(); c.moveTo(x + d, y + th); c.lineTo(x + d + th, y); c.stroke(); }
-      } else if (img) drawImg(ir.x, ir.y, ir.w, ir.h);
+      } else if (img) drawImg();
       c.restore();
       c.strokeStyle = '#b9b2a2'; c.lineWidth = 1; c.strokeRect(x + 0.5, y + 0.5, tw - 1, th - 1);
       const bx = x + tw / 2, by = y + 15;
@@ -131,8 +161,9 @@ export default function GraphicEditor({ engRef, items, edit, msg, onSelectKey, o
       }
     });
     if (img) {
-      c.strokeStyle = '#b48b31'; c.lineWidth = 1.5; c.setLineDash([6, 4]); c.strokeRect(ir.x, ir.y, ir.w, ir.h); c.setLineDash([]);
-      for (const [hx, hy] of [[ir.x, ir.y], [ir.x + ir.w, ir.y], [ir.x + ir.w, ir.y + ir.h], [ir.x, ir.y + ir.h]]) {
+      c.strokeStyle = '#b48b31'; c.lineWidth = 1.5; c.setLineDash([6, 4]);
+      c.beginPath(); ir.corners.forEach(([hx, hy], i) => (i ? c.lineTo(hx, hy) : c.moveTo(hx, hy))); c.closePath(); c.stroke(); c.setLineDash([]);
+      for (const [hx, hy] of ir.corners) {
         c.fillStyle = '#fff'; c.strokeStyle = '#b48b31'; c.lineWidth = 2; c.beginPath(); c.arc(hx, hy, 6, 0, Math.PI * 2); c.fill(); c.stroke();
       }
     } else { c.fillStyle = '#8b8678'; c.font = '12px Figtree,system-ui,sans-serif'; c.textAlign = 'center'; c.textBaseline = 'middle'; c.fillText(set.keys.every((q) => !graph.geo.get(q).hasFabric) ? 'Nothing can be shown on this side' : 'No image on this graphic yet', cw / 2, ch - 10); }
@@ -145,9 +176,10 @@ export default function GraphicEditor({ engRef, items, edit, msg, onSelectKey, o
   const pt = (e) => { const r = stripRef.current.getBoundingClientRect(); return { x: e.clientX - r.left, y: e.clientY - r.top }; };
   const hit = (p) => {
     const gm = dragRef.current && dragRef.current.geom; if (!gm || !gm.ir || !img) return null;
-    const { x, y, w, h } = gm.ir, hs = [[x, y], [x + w, y], [x + w, y + h], [x, y + h]];
-    for (let i = 0; i < 4; i++) if (Math.hypot(p.x - hs[i][0], p.y - hs[i][1]) < 11) return { type: 'scale', i };
-    return p.x >= x && p.x <= x + w && p.y >= y && p.y <= y + h ? { type: 'move' } : null;
+    const { cx, cy, w, h, a, corners } = gm.ir;
+    for (let i = 0; i < 4; i++) if (Math.hypot(p.x - corners[i][0], p.y - corners[i][1]) < 11) return { type: 'scale', i };
+    const dx = p.x - cx, dy = p.y - cy, lx = dx * Math.cos(a) + dy * Math.sin(a), ly = -dx * Math.sin(a) + dy * Math.cos(a);   // the point in the image's own axes
+    return Math.abs(lx) <= w / 2 && Math.abs(ly) <= h / 2 ? { type: 'move' } : null;
   };
   const badgeAt = (p) => {                                    // a numbered panel that can be taken out of the graphic
     const gm = dragRef.current && dragRef.current.geom; if (!gm || !set || set.keys.length < 2) return null;
@@ -191,7 +223,7 @@ export default function GraphicEditor({ engRef, items, edit, msg, onSelectKey, o
   }, [img]);
 
   if (!set) return <div className={styles.root}><header className={styles.head}><button type="button" className={styles.back} onClick={onDone}><Chevron />Back to catalog</button></header></div>;
-  const g = set.g, ox = (g.cx - set.stripW / 2) / IN, oy = g.oy / IN;
+  const g = set.g, ox = (g.cx - set.stripW / 2) / IN, oy = g.oy / IN, deg = gfxPose(g).deg;
   const backs = set.keys.map((k, i) => (baseFace(splitKey(k).face) !== baseFace(face) ? i + 1 : 0)).filter(Boolean);
   const all = blocked.length === set.keys.length;
   const pl = (n) => (n > 1 ? 's' : '');
@@ -275,7 +307,7 @@ export default function GraphicEditor({ engRef, items, edit, msg, onSelectKey, o
             ) : (
               <div className={styles.file}>
                 <canvas ref={thumbRef} className={styles.thumb} width={112} height={88} />
-                <div className={styles.fmeta}><div className={styles.fname}>{img.name}</div><div className={styles.fsub}>{({ raster: 'Image', svg: 'SVG', pdf: 'PDF' })[img.kind] || 'Image'}</div></div>
+                <div className={styles.fmeta}><div className={styles.fname} title={img.name}>{img.name}</div><div className={styles.fsub}>{({ raster: 'Image', svg: 'SVG', pdf: 'PDF' })[img.kind] || 'Image'}</div></div>
                 {fileInput}
                 <label htmlFor="gfx-file" className={styles.replace}>Replace</label>
                 <button type="button" className={styles.iconBtn} aria-label="Remove graphic" onClick={() => onApply((prev) => opClearImage(prev, set))}><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 5l14 14M19 5L5 19" /></svg></button>
@@ -296,7 +328,7 @@ export default function GraphicEditor({ engRef, items, edit, msg, onSelectKey, o
                   <span className={styles.h2}>Adjust</span>
                   <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 9l6 6 6-6" /></svg>
                 </button>
-                <button type="button" className={styles.link} onClick={() => onApply((prev) => opRefit(opUpdate(prev, set, { scale: 1, cx: set.stripW / 2, oy: 0 }), set, 'fill'))}>Reset</button>
+                <button type="button" className={styles.link} onClick={() => onApply((prev) => opRotateTo(opUpdate(prev, set, { scale: 1, cx: set.stripW / 2, oy: 0, fit: 'fill' }), { ...set, g: { ...set.g, fit: 'fill' } }, 0))}>Reset</button>
               </div>
               {adjustOpen && <div className={styles.box} id="gfx-adjust">
                 <div className={styles.line}><span>Placement</span>
@@ -306,13 +338,14 @@ export default function GraphicEditor({ engRef, items, edit, msg, onSelectKey, o
                     <button type="button" className={styles.tool} title="Center the image" aria-label="Center the image" onClick={() => onApply((prev) => opUpdate(prev, set, { cx: set.stripW / 2, oy: 0 }))}><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="3" /><path d="M12 3v4M12 17v4M3 12h4M17 12h4" /></svg></button>
                   </div>
                 </div>
-                <div className={styles.line}><span>Rotation</span>
-                  <button type="button" className={`${styles.tool} ${styles.wide}`} onClick={() => onApply((prev) => opRotate(prev, set))}><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M20 12a8 8 0 1 1-2.6-5.9M20 4v5h-5" /></svg>Rotate 90°{g.rot ? ` · now ${g.rot * 90}°` : ''}</button>
-                </div>
                 <div className={styles.sliders}>
-                  <div className={styles.sl}><label htmlFor="gfx-sc">Scale</label><input id="gfx-sc" type="range" min="20" max="400" step="1" value={Math.round(g.scale * 100)} onChange={(e) => { patch({ scale: clamp(+e.target.value / 100, 0.2, 4) }); }} onPointerUp={commit} onKeyUp={commit} /><output>{Math.round(g.scale * 100)}%</output></div>
-                  <div className={styles.sl}><label htmlFor="gfx-x">Left / right</label><input id="gfx-x" type="range" min="-160" max="160" step="0.1" value={ox.toFixed(1)} onChange={(e) => patch({ cx: set.stripW / 2 + +e.target.value * IN })} onPointerUp={commit} onKeyUp={commit} /><output>{ox.toFixed(1).replace(/\.0$/, '')} in</output></div>
-                  <div className={styles.sl}><label htmlFor="gfx-y">Up / down</label><input id="gfx-y" type="range" min="-100" max="100" step="0.1" value={oy.toFixed(1)} onChange={(e) => patch({ oy: +e.target.value * IN })} onPointerUp={commit} onKeyUp={commit} /><output>{oy.toFixed(1).replace(/\.0$/, '')} in</output></div>
+                  <div className={styles.sl}><label htmlFor="gfx-sc">Scale</label><input type="range" min="20" max="400" step="1" value={Math.round(g.scale * 100)} aria-label="Scale" onChange={(e) => { patch({ scale: clamp(+e.target.value / 100, 0.2, 4) }); }} onPointerUp={commit} onKeyUp={commit} /><NumField id="gfx-sc" value={Math.round(g.scale * 100)} min={20} max={400} unit="%" onSet={(v) => onApply((prev) => opUpdate(prev, set, { scale: v / 100 }))} /></div>
+                  <div className={styles.sl}><label htmlFor="gfx-x">Left / right</label><input type="range" min="-160" max="160" step="0.1" value={ox.toFixed(1)} aria-label="Left / right" onChange={(e) => patch({ cx: set.stripW / 2 + +e.target.value * IN })} onPointerUp={commit} onKeyUp={commit} /><NumField id="gfx-x" value={ox} min={-160} max={160} unit="in" onSet={(v) => onApply((prev) => opUpdate(prev, set, { cx: set.stripW / 2 + v * IN }))} /></div>
+                  <div className={styles.sl}><label htmlFor="gfx-y">Up / down</label><input type="range" min="-100" max="100" step="0.1" value={oy.toFixed(1)} aria-label="Up / down" onChange={(e) => patch({ oy: +e.target.value * IN })} onPointerUp={commit} onKeyUp={commit} /><NumField id="gfx-y" value={oy} min={-100} max={100} unit="in" onSet={(v) => onApply((prev) => opUpdate(prev, set, { oy: v * IN }))} /></div>
+                  <div className={styles.sl}><label htmlFor="gfx-rot">Rotation</label><input type="range" min="-180" max="180" step="1" value={Math.round(deg)} aria-label="Rotation" onChange={(e) => onChange((prev) => opRotateTo(prev, set, +e.target.value))} onPointerUp={commit} onKeyUp={commit} /><NumField id="gfx-rot" value={deg} min={-180} max={180} unit="°" onSet={(v) => onApply((prev) => opRotateTo(prev, set, v))} /></div>
+                </div>
+                <div className={styles.line}><span />
+                  <button type="button" className={`${styles.tool} ${styles.wide}`} onClick={() => onApply((prev) => opRotate(prev, set))}><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M20 12a8 8 0 1 1-2.6-5.9M20 4v5h-5" /></svg>Rotate 90°</button>
                 </div>
               </div>}
             </div>

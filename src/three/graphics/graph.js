@@ -1,5 +1,5 @@
 // The graph: everything the editor and the shader need, computed from the live scene, and pushing it into the materials.
-import { MIN_FACE, faceKey, splitKey, baseFace } from './common.js';
+import { MIN_FACE, faceKey, splitKey, baseFace, gfxPose } from './common.js';
 import { faceGeo } from './faces.js';
 import { components, layout } from './layout.js';
 import { getImage, glowColorOf } from './store.js';
@@ -65,8 +65,8 @@ export function applyGraph(itemGroup, items, graph) {
         if (mat === F.mats[0]) { const gc = glowColorOf(gx.img), side = face.startsWith('back') ? 'back' : face.startsWith('front') ? 'front' : null; if (gc && side) tints[side].push(gc); }
         const prevTex = u.uGfx.value;
         u.uHas.value = 1; u.uGfx.value = im.tex; u.uS0.value = set.s0.get(key); u.uStripW.value = set.stripW;
-        u.uVOff.value = g.geo.get(key).vOff; u.uRot.value = gx.rot || 0;
-        u.uCenter.value.set(gx.cx, gx.oy + set.bot + set.h / 2); u.uSize.value.set(gx.bw * gx.scale, gx.bh * gx.scale);
+        u.uVOff.value = g.geo.get(key).vOff; const P = gfxPose(gx); u.uRot.value = (P.deg * Math.PI) / 180;
+        u.uCenter.value.set(gx.cx, gx.oy + set.bot + set.h / 2); u.uSize.value.set(P.iw * gx.scale, P.ih * gx.scale);
         if (prevTex !== im.tex) { u.uReveal.value = 0; reveals.set(mat, { t0: now }); }
       }
     }

@@ -4,7 +4,7 @@
 //
 // Data lives on the scene items, so undo, autosave and presets work for free:
 //   item.gfx = { front?: Gfx, back?: Gfx, left?: Gfx, left2?: Gfx, … }
-//   Gfx      = { set, img, cx, oy, scale, bw, bh, fit }
+//   Gfx      = { set, img, cx, oy, scale, bw, bh, fit, deg }  (bw/bh: the image's own size; deg: clockwise turn. Old saves: rot = quarter turns)
 // A "set" is one graphic plus the panel faces that share it. Every member of a
 // set carries the same placement numbers. Images are stored in IndexedDB by id
 // (localStorage is too small); items only keep the id.
@@ -30,4 +30,5 @@ export { ingestFile, ingestPdfPage, setMaxTexture } from './ingest.js';
 export { ensurePanel, isGraphicPanel } from './faces.js';
 export { hasFaceAbove } from './layout.js';
 export { buildGraph, applyGraph, tickGraphics, graphSignature, setGlowTint } from './graph.js';
-export { opEnsureSet, opEnsureRowSet, opRowRefit, opCleanup, opDetach, opRemove, opAdd, opAssignImage, opUpdate, opRefit, opRotate, opClearImage, canAdd } from './ops.js';
+export { opEnsureSet, opEnsureRowSet, opRowRefit, opCleanup, opDetach, opRemove, opAdd, opAssignImage, opUpdate, opRefit, opRotate, opRotateTo, opClearImage, canAdd } from './ops.js';
+export { gfxPose, normDeg } from './common.js';

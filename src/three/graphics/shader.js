@@ -31,12 +31,12 @@ const FRAGMENT_BODY = `vec3 gfxCol = vec3(0.0); float gfxA = 0.0;
   float isCap = step(0.7, abs(dot(gn, uAxis))) * step(0.0, dot(vGfxPos, uN) - uMid);
   onFace = max(onFace, isCap);
   float sx = uS0 + uHalfW + mix(along, clamp(along, -uHalfW + 0.0005, uHalfW - 0.0005), isCap);
-  vec2 gUv = (vec2(sx, dot(vGfxPos, uUp) + uVOff) - uCenter) / uSize + 0.5;     // world height on walls, world position along the face's up on a canopy
-  vec2 ins = step(vec2(0.0), gUv) * step(gUv, vec2(1.0));
+  vec2 dm = vec2(sx, dot(vGfxPos, uUp) + uVOff) - uCenter;                         // world height on walls, world position along the face's up on a canopy
+  float rc = cos(uRot), rs = sin(uRot);                                             // the image is turned clockwise by uRot: sample it turned back
+  vec2 tUv = vec2(dm.x * rc - dm.y * rs, dm.x * rs + dm.y * rc) / uSize + 0.5;
+  vec2 ins = step(vec2(0.0), tUv) * step(tUv, vec2(1.0));
   float wv = sx / uStripW;
   float k = clamp((uReveal * 1.3 - wv) / 0.3, 0.0, 1.0);
-  vec2 d = gUv - 0.5;                                                               // quarter turns, clockwise: sample the image turned back
-  vec2 tUv = uRot < 0.5 ? gUv : uRot < 1.5 ? vec2(0.5 - d.y, 0.5 + d.x) : uRot < 2.5 ? vec2(0.5 - d.x, 0.5 - d.y) : vec2(0.5 + d.y, 0.5 - d.x);
   vec4 g = texture2D(uGfx, tUv);
   float a = g.a * ins.x * ins.y * onFace * k * uOpacity * uHas;
   gfxCol = g.rgb; gfxA = a;
@@ -68,7 +68,7 @@ export function patchMaterial(mat, meshToCont) {
     uMeshToCont: { value: meshToCont },
   };
   matU.set(mat, u);
-  mat.customProgramCacheKey = () => 'moduluxe-panel-gfx14';
+  mat.customProgramCacheKey = () => 'moduluxe-panel-gfx15';
   mat.onBeforeCompile = (sh) => {
     Object.assign(sh.uniforms, u);
     sh.vertexShader = sh.vertexShader
