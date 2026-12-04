@@ -43,9 +43,12 @@ const HOVER_DOT_COLOR   = 0xb48b31;
 const OUTLINE_THICKNESS = 3.5;      // px on screen, the same at any zoom
 const OUTLINE_RES = { value: new THREE.Vector2(window.innerWidth, window.innerHeight) };   // viewport size, shared by every outline
 const OUTLINE_XRAY_OPA  = 0.35;
-// Hover (what a click would select): a light tint over the whole model. Selection is the outline.
-const HOVER_TINT_COLOR  = 0xb48b31;
-const HOVER_TINT_OPA    = 0.18;
+// Hover (what a click would select) and selection are both a veil over the whole model, no contour:
+// white for hover, a light gold for selected (light enough that the model's colour still reads)
+const HOVER_TINT_COLOR  = 0xffffff;
+const HOVER_TINT_OPA    = 0.35;
+const SELECT_TINT_COLOR = 0xb48b31;
+const SELECT_TINT_OPA   = 0.22;
 
 function makeOutlineMat(depthTest, opacity) {
   return new THREE.ShaderMaterial({
@@ -103,20 +106,26 @@ function attachOutlines(obj) {
     xray.renderOrder = 3; xray.visible = false; xray.userData.isMeta = true; xray.userData.isXray = true;
     m.add(xray);
 
-    const tint = new THREE.Mesh(m.geometry, new THREE.MeshBasicMaterial({
-      color: HOVER_TINT_COLOR, transparent: true, opacity: HOVER_TINT_OPA, depthWrite: false,
-      depthFunc: THREE.LessEqualDepth, polygonOffset: true, polygonOffsetFactor: -1, polygonOffsetUnits: -1,
-    }));
-    tint.renderOrder = 4; tint.visible = false; tint.userData.isMeta = true; tint.userData.isHoverTint = true;
-    tint.raycast = () => {};
-    m.add(tint);
+    const veil = (color, opacity, flag) => {
+      const t = new THREE.Mesh(m.geometry, new THREE.MeshBasicMaterial({
+        color, transparent: true, opacity, depthWrite: false,
+        depthFunc: THREE.LessEqualDepth, polygonOffset: true, polygonOffsetFactor: -1, polygonOffsetUnits: -1,
+      }));
+      t.renderOrder = 4; t.visible = false; t.userData.isMeta = true; t.userData[flag] = true;
+      t.raycast = () => {};
+      m.add(t);
+    };
+    veil(HOVER_TINT_COLOR, HOVER_TINT_OPA, 'isHoverTint');
+    veil(SELECT_TINT_COLOR, SELECT_TINT_OPA, 'isSelectTint');
   });
 }
 
+// Selected: the gold veil (the contour meshes stay off). Name kept from when selection was an outline.
 function setOutlineVisible(container, v) {
   container.traverse(c => {
-    if (c.userData.isOutline || c.userData.isXray) c.visible = v;
-    if (v && c.userData.isHoverTint) c.visible = false;     // selected: outline only
+    if (c.userData.isOutline || c.userData.isXray) c.visible = false;
+    if (c.userData.isSelectTint) c.visible = v;
+    if (v && c.userData.isHoverTint) c.visible = false;     // selected wins over hover
   });
 }
 function setHoverTint(container, v) {
