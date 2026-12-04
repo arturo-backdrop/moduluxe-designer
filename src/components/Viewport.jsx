@@ -49,6 +49,9 @@ const HOVER_TINT_COLOR  = 0xffffff;
 const HOVER_TINT_OPA    = 0.35;
 const SELECT_TINT_COLOR = 0xb48b31;
 const SELECT_TINT_OPA   = 0.22;
+const SELECT_TINT_OPA_SMALL = 0.5;   // on a model this small on screen (or smaller)…
+const SELECT_SMALL_PX = 40;         // …px across
+const SELECT_BIG_PX   = 220;        // from this size up the veil is SELECT_TINT_OPA
 
 function makeOutlineMat(depthTest, opacity) {
   return new THREE.ShaderMaterial({
@@ -3001,6 +3004,29 @@ export default function Viewport({ config, floorSize, sceneItems, onSceneItemsCh
         }
         if (t >= 1) rotAnims.delete(uid);
       });
+
+      // Selected veil: stronger on models that look small on screen, so the selection still shows
+      if (selectedUids.length) {
+        const rect = canvas.getBoundingClientRect();
+        for (const uid of selectedUids) {
+          const c = itemGroup.children.find(x => x.userData.uid === uid);
+          if (!c) continue;
+          const b = new THREE.Box3().setFromObject(c);
+          if (b.isEmpty()) continue;
+          let x0 = Infinity, x1 = -Infinity, y0 = Infinity, y1 = -Infinity;
+          for (const x of [b.min.x, b.max.x]) for (const y of [b.min.y, b.max.y]) for (const z of [b.min.z, b.max.z]) {
+            const v = new THREE.Vector3(x, y, z).project(camera);
+            x0 = Math.min(x0, v.x); x1 = Math.max(x1, v.x); y0 = Math.min(y0, v.y); y1 = Math.max(y1, v.y);
+          }
+          const px = Math.max((x1 - x0) * rect.width, (y1 - y0) * rect.height) / 2;
+          const t = Math.min(Math.max((px - SELECT_SMALL_PX) / (SELECT_BIG_PX - SELECT_SMALL_PX), 0), 1);
+          const opa = SELECT_TINT_OPA_SMALL + (SELECT_TINT_OPA - SELECT_TINT_OPA_SMALL) * t;
+          if (Math.abs((c.userData.selVeilOpa ?? -1) - opa) > 0.01) {
+            c.userData.selVeilOpa = opa;
+            c.traverse(o => { if (o.userData.isSelectTint) o.material.opacity = opa; });
+          }
+        }
+      }
 
       // Dot bob
       if (dot.visible) dot.position.y = dotBaseY + Math.sin(now*0.003)*0.04;
