@@ -2,7 +2,7 @@ import React, { useState, useEffect, useRef, useCallback } from 'react';
 import styles from './GraphicEditor.module.css';
 import {
   ingestFile, ingestPdfPage, registerImage, getImage, onImagesChanged,
-  opEnsureSet, opAssignImage, opUpdate, opRefit, opRotate, opRotateTo, opClearImage, gfxPose, faceKey, splitKey, GfxError, ALL_FACES, FACE_LABEL, baseFace,
+  opEnsureSet, opAssignImage, opUpdate, opRefit, opRotate, opRotateTo, opClearImage, gfxPose, ensureImages, usedImageIds, faceKey, splitKey, GfxError, ALL_FACES, FACE_LABEL, baseFace,
 } from '../three/graphics/index.js';
 
 const IN = 0.0254;
@@ -44,7 +44,19 @@ const fmtFtIn = (m) => {
 
 // Sidebar editor for the graphic on the panels (opens from the panel's radial menu, "Graphic").
 // Everything it changes lives on the scene items (item.gfx), so undo, autosave and presets just work.
-export default function GraphicEditor({ engRef, items, edit, msg, onSelectKey, onRemovePanel, onChange, onCommit, onApply, onDone }) {
+// A small preview of an uploaded image (its canvas, letterboxed on white).
+function Thumb({ im, w, h }) {
+  const ref = useRef(null);
+  useEffect(() => {
+    const cv = ref.current; if (!cv || !im) return;
+    const x = cv.getContext('2d'); x.fillStyle = '#fff'; x.fillRect(0, 0, cv.width, cv.height);
+    const s = Math.min(cv.width / im.canvas.width, cv.height / im.canvas.height), iw = im.canvas.width * s, ih = im.canvas.height * s;
+    x.imageSmoothingQuality = 'high'; x.drawImage(im.canvas, (cv.width - iw) / 2, (cv.height - ih) / 2, iw, ih);
+  }, [im]);
+  return <canvas ref={ref} width={w} height={h} />;
+}
+
+export default function GraphicEditor({ engRef, items, edit, msg, onSelectKey, onRemovePanel, onChange, onCommit, onApply, onDone, library = [], onUploaded }) {
   const gfx = engRef.current.gfx;
   const [graph, setGraph] = useState(() => gfx.graph());
   const [, bump] = useState(0);
@@ -58,6 +70,7 @@ export default function GraphicEditor({ engRef, items, edit, msg, onSelectKey, o
 
   useEffect(() => gfx.subscribe(setGraph), [gfx]);
   useEffect(() => onImagesChanged(() => bump((n) => n + 1)), []);
+  useEffect(() => { ensureImages(library); }, [library]);       // after a refresh, images no panel shows are not loaded yet
 
   const { uid, face } = splitKey(edit.key);
   const set = graph.setOfKey.get(edit.key) || null;
@@ -98,8 +111,9 @@ export default function GraphicEditor({ engRef, items, edit, msg, onSelectKey, o
   // ── actions ──
   const place = useCallback(async (res) => {
     const id = await registerImage(res);
+    onUploaded && onUploaded(id);
     onApply((prev) => opAssignImage(graph, prev, set, id));
-  }, [graph, set, onApply]);
+  }, [graph, set, onApply, onUploaded]);
   const handleFile = useCallback(async (file) => {
     if (!set) return;
     setError('');
@@ -238,6 +252,22 @@ export default function GraphicEditor({ engRef, items, edit, msg, onSelectKey, o
       onChange={(e) => { const f = e.target.files && e.target.files[0]; if (f) handleFile(f); e.target.value = ''; }} />
   );
   const refit = (fit) => onApply((prev) => opRefit(prev, set, fit));
+  // images of this design to reuse: uploaded here (newest first), plus any a panel shows (designs saved before the list existed)
+  const reuse = [...new Set([...library, ...usedImageIds(items)])].map(getImage).filter(Boolean);
+  const showReuse = reuse.some((r) => r.id !== g.img);
+  const reuseRow = showReuse && (
+    <div className={styles.reuse}>
+      <div className={styles.reuseHead}>Use an image from this design</div>
+      <div className={styles.reuseList}>
+        {reuse.map((r) => (
+          <button key={r.id} type="button" className={styles.reuseItem} aria-pressed={r.id === g.img} title={r.name} aria-label={`Use ${r.name}`}
+            onClick={() => r.id !== g.img && onApply((prev) => opAssignImage(graph, prev, set, r.id))}>
+            <Thumb im={r} w={112} h={88} />
+          </button>
+        ))}
+      </div>
+    </div>
+  );
 
   return (
     <section className={styles.root} aria-label="Your graphic">
@@ -313,6 +343,7 @@ export default function GraphicEditor({ engRef, items, edit, msg, onSelectKey, o
                 <button type="button" className={styles.iconBtn} aria-label="Remove graphic" onClick={() => onApply((prev) => opClearImage(prev, set))}><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 5l14 14M19 5L5 19" /></svg></button>
               </div>
             )}
+            {reuseRow}
             {img && img.pdf && img.pdf.numPages > 1 && (
               <div className={styles.page}><label htmlFor="gfx-page">PDF page</label>
                 <select id="gfx-page" value={img.pdf.page} onChange={changePage}>{Array.from({ length: img.pdf.numPages }, (_, i) => <option key={i} value={i + 1}>Page {i + 1} of {img.pdf.numPages}</option>)}</select>

@@ -128,9 +128,9 @@ export function opAdd(graph, items, set, key) {
 }
 
 // ── the image of a set ───────────────────────────────────
-/** Put an image on a whole set, fitted to its panels. */
+/** Put an image on a whole set, fresh: filling its panels, centred, not turned. */
 export function opAssignImage(graph, items, set, imgId) {
-  const im = getImage(imgId), base = fillBase(set.stripW, set.h, im.aspect, 'fill', gfxPose(set.g).deg);
+  const im = getImage(imgId), base = fillBase(set.stripW, set.h, im.aspect, 'fill', 0);
   return opUpdate(items, set, { img: imgId, fit: 'fill', scale: 1, oy: 0, cx: set.stripW / 2, ...base });
 }
 export function opRefit(items, set, fit) {

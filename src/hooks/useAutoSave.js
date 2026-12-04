@@ -80,11 +80,12 @@ export function clearSavedProject() {
   writeIndex((readJson(INDEX_KEY) || []).filter((e) => e.id !== activeId));
 }
 
-/** Image ids used by every saved design, so shared graphics are not deleted by mistake. */
+/** Image ids used or uploaded by every saved design, so shared graphics are not deleted by mistake. */
 export function allSavedImageIds() {
   const used = new Set();
   for (const e of readJson(INDEX_KEY) || []) {
     const d = readJson(KEY(e.id));
+    ((d && d.gfxLibrary) || []).forEach((id) => used.add(id));      // uploaded in that design, even if no panel shows it now
     ((d && d.sceneItems) || []).forEach((i) => { if (i.gfx) for (const f of Object.keys(i.gfx)) if (i.gfx[f] && i.gfx[f].img) used.add(i.gfx[f].img); });
   }
   return used;

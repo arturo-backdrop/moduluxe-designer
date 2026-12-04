@@ -49,6 +49,7 @@ function AppMain() {
   const [catalog,        setCatalog]        = useState({});
   const [presets,        setPresets]        = useState([]); // preset items from manifest
   const [projectName,    setProjectName]    = useState(DEFAULT_STATE.projectName);
+  const [gfxLibrary,     setGfxLibrary]     = useState([]);   // image ids uploaded in this design, newest first (the editor offers them for reuse)
   const [floorSize,      setFloorSize]      = useState(DEFAULT_STATE.floorSize);
   const [activePreset,   setActivePreset]   = useState(DEFAULT_STATE.activePreset);
   const [sceneItems,     setSceneItems]     = useState(DEFAULT_STATE.sceneItems);
@@ -216,6 +217,7 @@ function AppMain() {
     setFloorSize(saved.floorSize     || null);
     setActivePreset(saved.activePreset || null);
     setSceneItems(saved.sceneItems   || []);
+    setGfxLibrary(saved.gfxLibrary   || []);
     if (saved.floorSize) setOnboardingDone(true);
   }, []);
   useEffect(() => {
@@ -240,7 +242,7 @@ function AppMain() {
     }
   }, [catalogReady, glbsReady, sessionTick]);
 
-  useAutoSave({ projectName, floorSize, activePreset, sceneItems });
+  useAutoSave({ projectName, floorSize, activePreset, sceneItems, gfxLibrary });
 
   const canUndo = historyIdx > 0;
   const canRedo = historyIdx < history.length - 1;
@@ -349,6 +351,7 @@ function AppMain() {
     clearSavedProject();
     clearSavedImages(allSavedImageIds());
     setGfxEdit(null);
+    setGfxLibrary([]);
     setProjectName(DEFAULT_STATE.projectName);
     setFloorSize(null);
     setActivePreset(null);
@@ -647,6 +650,8 @@ function AppMain() {
                 onCommit={() => pushHistory(sceneItemsRef.current)}
                 onApply={(updater) => setAndPush(updater)}
                 onDone={closeGraphic}
+                library={gfxLibrary}
+                onUploaded={(id) => setGfxLibrary((l) => [id, ...l.filter((x) => x !== id)])}
               />
             </div>
           ) : (
