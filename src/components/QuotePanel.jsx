@@ -507,9 +507,11 @@ export default function QuotePanel({ config, sceneItems, catalog, projectName, o
             <a href={`tel:${config.phoneHref}`} className={styles.phoneLink}>{config.phone}</a>
           </div>
         )}
+        {/* AI Render button — hidden for now (flow code kept intact)
         <button className={styles.aiRenderBtn} onClick={() => onAIRender?.()}>
           Get a branded AI render
         </button>
+        */}
       </div>
       {open && <ListModal sceneItems={sceneItems} catalog={catalog} config={config} projectName={projectName} onCaptureCorners={onCaptureCorners} onClose={() => setOpen(false)} />}
     </>
