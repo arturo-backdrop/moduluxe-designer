@@ -13,7 +13,7 @@ const LOGO_MAX_H_SHARE = 0.3;                            // and never taller tha
 export const LOGO_ASPECT = 821 / 314;                    // width / height of the artwork
 const LOGO_TEX_W = 1024;
 
-const BASE = import.meta.env.BASE_URL;
+const BASE = import.meta.env?.BASE_URL ?? '/';                 // no env outside Vite (the Node tests)
 const SRC = { dark: `${BASE}backdrop-logo.png`, light: `${BASE}backdrop-logo-inverse.png` };   // dark text for light panels, white text for dark ones
 
 function makeLogo(url) {
