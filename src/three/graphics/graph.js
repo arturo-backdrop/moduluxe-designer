@@ -4,7 +4,7 @@ import { faceGeo } from './faces.js';
 import { components, layout } from './layout.js';
 import { getImage, glowColorOf } from './store.js';
 import { matU, blankTex } from './shader.js';
-import { getLogos, logoRect } from './logo.js';
+import { getLogos, logoRect, logoKey } from './logo.js';
 
 /**
  * Faces in the scene, and the sets of faces that share a graphic.
@@ -36,6 +36,7 @@ export function buildGraph(itemGroup, items) {
     components(keys, geo).forEach((group, part) => {
       const L = layout(group, geo), first = splitKey(group[0]), g = itemByUid.get(first.uid).gfx[first.face];
       const set = { id, part, keys: L.chain, s0: L.s0, par: L.par, stripW: L.stripW, top: L.top, bot: L.bot, h: L.h, g };
+      set.logoKey = logoKey(set, geo);                                              // the face with the backdrop.com logo
       sets.push(set); L.chain.forEach((k) => setOfKey.set(k, set));
     });
   }
@@ -68,7 +69,7 @@ export function applyGraph(itemGroup, items, graph) {
         u.uHas.value = 1; u.uGfx.value = im.tex; u.uS0.value = set.s0.get(key); u.uStripW.value = set.stripW;
         u.uVOff.value = g.geo.get(key).vOff; const P = gfxPose(gx); u.uRot.value = (P.deg * Math.PI) / 180;
         u.uCenter.value.set(gx.cx, gx.oy + set.bot + set.h / 2); u.uSize.value.set(P.iw * gx.scale, P.ih * gx.scale);
-        const L = getLogos(), lr = logoRect(g.geo.get(key), set.s0.get(key));       // the backdrop.com logo, always on
+        const L = getLogos(), lk = set.logoKey, lr = lk ? logoRect(g.geo.get(lk), set.s0.get(lk)) : null;   // the backdrop.com logo, once per graphic, always on
         u.uLogoD.value = L.dark.tex; u.uLogoL.value = L.light.tex; u.uLogoOn.value = lr && L.dark.ready && L.light.ready ? 1 : 0;
         if (lr) u.uLogoRect.value.set(lr.x0, lr.y0, lr.x1, lr.y1);
         if (prevTex !== im.tex) { u.uReveal.value = 0; reveals.set(mat, { t0: now }); }

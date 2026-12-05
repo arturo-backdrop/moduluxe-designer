@@ -159,8 +159,8 @@ export default function GraphicEditor({ engRef, items, edit, msg, onSelectKey, o
         for (let d = -th; d < tw + th; d += 9) { c.beginPath(); c.moveTo(x + d, y + th); c.lineTo(x + d + th, y); c.stroke(); }
       } else if (img) {
         drawImg();
-        // the backdrop.com logo, as the panel shows it: dark on a light corner, white on a dark one
-        const lr = logoRect(geo, set.s0.get(key)), L = getLogos();
+        // the backdrop.com logo (once per graphic, on its bottom-right face), as the panel shows it: dark on a light corner, white on a dark one
+        const lr = key === set.logoKey ? logoRect(geo, set.s0.get(key)) : null, L = getLogos();
         if (lr && L.dark.ready && L.light.ready) {
           const lx = mx(lr.x0), ly = my(lr.y1), lw = (lr.x1 - lr.x0) * k, lh = (lr.y1 - lr.y0) * k;
           let lum = 1;

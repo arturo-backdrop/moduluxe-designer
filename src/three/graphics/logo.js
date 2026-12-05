@@ -1,4 +1,5 @@
-// The backdrop.com logo: every panel face that shows a graphic carries it in its bottom-right corner (seen from outside).
+// The backdrop.com logo: every graphic carries it once, in the bottom-right corner of the whole graphic (seen from outside),
+// that is on the face at the right end of its strip.
 // It is always on (no toggle) and is drawn by the panel shader, so the 3D view, screenshots, the AI render and the
 // quote PDF all show it; the editor's unrolled view draws the same rectangle with `logoRect`.
 // The light or dark version is picked by how bright the panel is under the logo (the shader samples it).
@@ -7,8 +8,8 @@ import { notifyImagesChanged } from './store.js';
 
 const IN = 0.0254;
 export const LOGO_MARGIN = 2 * IN;                       // from the right and bottom edges of the face
-const LOGO_SHARE = 0.15;                                 // of the face width…
-const LOGO_MIN = 6 * IN, LOGO_MAX = 12 * IN;             // …within these widths
+const LOGO_SHARE = 0.3;                                  // of the width of the face it sits on…
+const LOGO_MIN = 12 * IN, LOGO_MAX = 24 * IN;            // …within these widths
 const LOGO_MAX_H_SHARE = 0.3;                            // and never taller than this share of the face
 export const LOGO_ASPECT = 821 / 314;                    // width / height of the artwork
 const LOGO_TEX_W = 1024;
@@ -39,6 +40,17 @@ function makeLogo(url) {
 let logos = null;
 /** { dark, light }: each { tex, canvas, ready }. Loaded once, on first use. */
 export const getLogos = () => (logos ||= { dark: makeLogo(SRC.dark), light: makeLogo(SRC.light) });
+
+/** The face of a set that carries the logo: the one that ends furthest right on the strip, the lowest of those (a header stacked on a panel ends there too). */
+export function logoKey(set, geo) {
+  let best = null, bx = -Infinity, by = Infinity;
+  for (const k of set.keys) {
+    const f = geo.get(k); if (!f || !f.hasFabric) continue;
+    const x = set.s0.get(k) + f.w;
+    if (x > bx + 0.01 || (Math.abs(x - bx) <= 0.01 && f.bot < by)) { best = k; bx = x; by = f.bot; }
+  }
+  return best;
+}
 
 /**
  * Where the logo sits on a face, in strip coordinates (x along the strip, y = height), or null when the face is too small.

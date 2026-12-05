@@ -23,7 +23,7 @@
 //   layout   how faces join and where each sits on the strip
 //   graph    scene → graph, graph → materials
 //   ops      edits (pure: items in → items out)
-//   logo     the backdrop.com logo every face with a graphic carries (bottom-right, always on)
+//   logo     the backdrop.com logo every graphic carries (bottom-right of the whole graphic, always on)
 // ─────────────────────────────────────────────────────────────
 export { GfxError, FACES, ALL_FACES, FACE_LABEL, LIGHTBOX, ARCH, baseFace, faceKey, splitKey } from './common.js';
 export { getImage, registerImage, ensureImages, clearSavedImages, onImagesChanged, usedImageIds, gfxMemoryMB } from './store.js';
