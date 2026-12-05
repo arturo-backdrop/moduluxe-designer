@@ -2,7 +2,7 @@ import React, { useState, useEffect, useRef, useCallback } from 'react';
 import styles from './GraphicEditor.module.css';
 import {
   ingestFile, ingestPdfPage, registerImage, getImage, onImagesChanged,
-  opEnsureSet, opAssignImage, opUpdate, opRefit, opRotate, opRotateTo, opClearImage, gfxPose, ensureImages, usedImageIds, faceKey, splitKey, GfxError, ALL_FACES, FACE_LABEL, baseFace, getLogos, logoRect,
+  opEnsureSet, opAssignImage, opUpdate, opRefit, opRotate, opRotateTo, opClearImage, gfxPose, ensureImages, usedImageIds, faceKey, splitKey, GfxError, ALL_FACES, FACE_LABEL, baseFace, getLogos, logoRect, LOGO_EDITOR_PX, LOGO_RADIUS,
 } from '../three/graphics/index.js';
 
 const IN = 0.0254;
@@ -160,9 +160,10 @@ export default function GraphicEditor({ engRef, items, edit, msg, onSelectKey, o
       } else if (img) {
         drawImg();
         // the backdrop.com logo (once per graphic, on its bottom-right face): white on a black plate, as the panel shows it
-        const lr = key === set.logoKey ? logoRect(geo, set.s0.get(key)) : null, L = getLogos();
+        const lr = key === set.logoKey ? logoRect(geo, set.s0.get(key), LOGO_EDITOR_PX / k) : null, L = getLogos();
         if (lr && L.light.ready) {
-          c.fillStyle = '#000'; c.fillRect(mx(lr.x0), my(lr.y1), (lr.x1 - lr.x0) * k, (lr.y1 - lr.y0) * k);
+          const ph = (lr.y1 - lr.y0) * k;
+          c.fillStyle = '#000'; c.beginPath(); c.roundRect(mx(lr.x0), my(lr.y1), (lr.x1 - lr.x0) * k, ph, ph * LOGO_RADIUS); c.fill();
           c.drawImage(L.light.canvas, mx(lr.lx0), my(lr.ly1), (lr.lx1 - lr.lx0) * k, (lr.ly1 - lr.ly0) * k);
         }
       }

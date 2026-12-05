@@ -30,7 +30,7 @@ export { getImage, registerImage, ensureImages, clearSavedImages, onImagesChange
 export { ingestFile, ingestPdfPage, setMaxTexture } from './ingest.js';
 export { ensurePanel, isGraphicPanel } from './faces.js';
 export { hasFaceAbove } from './layout.js';
-export { buildGraph, applyGraph, tickGraphics, graphSignature, setGlowTint } from './graph.js';
+export { buildGraph, applyGraph, tickGraphics, graphSignature, setGlowTint, placeLogosFor } from './graph.js';
 export { opEnsureSet, opEnsureRowSet, opRowRefit, opCleanup, opDetach, opRemove, opAdd, opAssignImage, opUpdate, opRefit, opRotate, opRotateTo, opClearImage, canAdd } from './ops.js';
 export { gfxPose, normDeg } from './common.js';
-export { getLogos, logoRect } from './logo.js';
+export { getLogos, logoRect, LOGO_EDITOR_PX, LOGO_RADIUS } from './logo.js';

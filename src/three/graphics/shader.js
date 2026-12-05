@@ -2,6 +2,7 @@
 // It projects the image from "strip" coordinates: `sx` along the unrolled strip of faces, and world height `y`.
 import * as THREE from 'three';
 import { EMISSIVE_MAT } from './common.js';
+import { LOGO_RADIUS } from './logo.js';
 
 export const matU = new WeakMap();                    // material -> its uniforms (never in userData: clone() would JSON-copy them)
 export const matCenter = new WeakMap();               // material -> fabric centre in container space (tells the outer half of a thick fabric)
@@ -49,12 +50,17 @@ const FRAGMENT_BODY = `vec3 gfxCol = vec3(0.0); float gfxA = 0.0;
   gfxCol = g.rgb; gfxA = a;
   vec3 col = mix(diffuseColor.rgb, g.rgb, a);
   // the backdrop.com logo in the bottom-right corner of the face (on the face itself, not on the fabric's edge)
-  vec2 pUv = (sp - uLogoRect.xy) / (uLogoRect.zw - uLogoRect.xy), lUv = (sp - uLogoIn.xy) / (uLogoIn.zw - uLogoIn.xy);
-  float inPlate = uLogoOn * uHas * step(0.5, dot(gn, uN)) * step(0.0, pUv.x) * step(0.0, pUv.y) * step(pUv.x, 1.0) * step(pUv.y, 1.0);
+  vec2 lUv = (sp - uLogoIn.xy) / (uLogoIn.zw - uLogoIn.xy);
+  vec2 pHalf = (uLogoRect.zw - uLogoRect.xy) * 0.5, pq = abs(sp - (uLogoRect.xy + uLogoRect.zw) * 0.5);
+  float pr = pHalf.y * ${(2 * LOGO_RADIUS).toFixed(3)};                               // rounded corners: distance to a rounded box
+  vec2 pd = pq - pHalf + pr;
+  float pDist = length(max(pd, 0.0)) + min(max(pd.x, pd.y), 0.0) - pr;
+  float pAa = max(fwidth(pDist), 1e-5);
+  float inPlate = uLogoOn * uHas * step(0.5, dot(gn, uN)) * (1.0 - smoothstep(-pAa, pAa, pDist));
   vec4 lg = texture2D(uLogo, clamp(lUv, 0.0, 1.0)) * step(0.0, lUv.x) * step(0.0, lUv.y) * step(lUv.x, 1.0) * step(lUv.y, 1.0);   // read outside the branch (mipmaps need it)
-  if (inPlate > 0.5) {
+  if (inPlate > 0.001) {
     vec3 lc = mix(vec3(0.0), lg.rgb, lg.a);                                         // white logo on black
-    float la = k * uOpacity;
+    float la = k * uOpacity * inPlate;
     col = mix(col, lc, la);
     float oa = a + la * (1.0 - a);                                                  // the plate over the graphic, for a lightbox's light
     gfxCol = (gfxCol * a * (1.0 - la) + lc * la) / max(oa, 1e-4); gfxA = oa;
@@ -87,7 +93,7 @@ export function patchMaterial(mat, meshToCont) {
     uLogo: { value: blankTex }, uLogoRect: { value: new THREE.Vector4(0, 0, -1, -1) }, uLogoIn: { value: new THREE.Vector4(0, 0, -1, -1) }, uLogoOn: { value: 0 },
   };
   matU.set(mat, u);
-  mat.customProgramCacheKey = () => 'moduluxe-panel-gfx17';
+  mat.customProgramCacheKey = () => 'moduluxe-panel-gfx18';
   mat.onBeforeCompile = (sh) => {
     Object.assign(sh.uniforms, u);
     sh.vertexShader = sh.vertexShader
