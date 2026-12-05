@@ -6,6 +6,7 @@ import { newId } from './common.js';
 const images = new Map();                     // id -> { id, name, kind, canvas, tex, aspect, pdf }
 const listeners = new Set();
 const emit = () => listeners.forEach((fn) => fn());
+export const notifyImagesChanged = emit;            // for other assets the panels draw (the backdrop.com logo)
 
 export const onImagesChanged = (fn) => { listeners.add(fn); return () => listeners.delete(fn); };
 export const getImage = (id) => images.get(id) || null;

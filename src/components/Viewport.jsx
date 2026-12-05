@@ -3,7 +3,7 @@ import * as THREE from 'three';
 import { viewfinderRect } from '../viewfinder.js';
 import { OrbitControls } from 'three/examples/jsm/controls/OrbitControls.js';
 import { matU, LIT_EMISSIVE_INTENSITY } from '../three/graphics/shader.js';
-import { ensurePanel, hasFaceAbove, opRowRefit, isGraphicPanel, buildGraph, applyGraph, tickGraphics, graphSignature, faceKey, splitKey, canAdd, opUpdate, onImagesChanged, ensureImages, usedImageIds, setMaxTexture, gfxMemoryMB, baseFace, ARCH } from '../three/graphics/index.js';
+import { ensurePanel, hasFaceAbove, opRowRefit, isGraphicPanel, buildGraph, applyGraph, tickGraphics, graphSignature, faceKey, splitKey, canAdd, opUpdate, onImagesChanged, ensureImages, usedImageIds, setMaxTexture, gfxMemoryMB, baseFace, ARCH, getLogos } from '../three/graphics/index.js';
 import { createFloorSlab } from '../three/floorSlab.js';
 import { createContactShadows } from '../three/contactShadows.js';
 import { EXRLoader } from 'three/examples/jsm/loaders/EXRLoader.js';
@@ -1791,7 +1791,8 @@ export default function Viewport({ config, floorSize, sceneItems, onSceneItemsCh
     let gfxGraph = null, gfxSig = '', gfxDirty = true, gfxDrag = null, gfxClick = null, gfxBadgeEls = [], gfxFocusAnim = null;
     const gfxSubs = new Set();
     const gfxNdc = new THREE.Vector2(), gfxPlane = new THREE.Plane(), gfxTmp = new THREE.Vector3();
-    const offImages = onImagesChanged(() => { gfxDirty = true; });
+    const offImages = onImagesChanged(() => { gfxDirty = true; wake(); });
+    getLogos();                                       // the backdrop.com logo every panel graphic carries: load it up front
     setMaxTexture(renderer.capabilities.maxTextureSize);
 
     function gfxFrame(now) {

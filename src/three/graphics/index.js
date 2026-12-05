@@ -23,6 +23,7 @@
 //   layout   how faces join and where each sits on the strip
 //   graph    scene → graph, graph → materials
 //   ops      edits (pure: items in → items out)
+//   logo     the backdrop.com logo every face with a graphic carries (bottom-right, always on)
 // ─────────────────────────────────────────────────────────────
 export { GfxError, FACES, ALL_FACES, FACE_LABEL, LIGHTBOX, ARCH, baseFace, faceKey, splitKey } from './common.js';
 export { getImage, registerImage, ensureImages, clearSavedImages, onImagesChanged, usedImageIds, gfxMemoryMB } from './store.js';
@@ -32,3 +33,4 @@ export { hasFaceAbove } from './layout.js';
 export { buildGraph, applyGraph, tickGraphics, graphSignature, setGlowTint } from './graph.js';
 export { opEnsureSet, opEnsureRowSet, opRowRefit, opCleanup, opDetach, opRemove, opAdd, opAssignImage, opUpdate, opRefit, opRotate, opRotateTo, opClearImage, canAdd } from './ops.js';
 export { gfxPose, normDeg } from './common.js';
+export { getLogos, logoRect } from './logo.js';

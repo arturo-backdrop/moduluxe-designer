@@ -2,7 +2,7 @@ import React, { useState, useEffect, useRef, useCallback } from 'react';
 import styles from './GraphicEditor.module.css';
 import {
   ingestFile, ingestPdfPage, registerImage, getImage, onImagesChanged,
-  opEnsureSet, opAssignImage, opUpdate, opRefit, opRotate, opRotateTo, opClearImage, gfxPose, ensureImages, usedImageIds, faceKey, splitKey, GfxError, ALL_FACES, FACE_LABEL, baseFace,
+  opEnsureSet, opAssignImage, opUpdate, opRefit, opRotate, opRotateTo, opClearImage, gfxPose, ensureImages, usedImageIds, faceKey, splitKey, GfxError, ALL_FACES, FACE_LABEL, baseFace, getLogos, logoRect,
 } from '../three/graphics/index.js';
 
 const IN = 0.0254;
@@ -157,7 +157,22 @@ export default function GraphicEditor({ engRef, items, edit, msg, onSelectKey, o
       if (!geo.hasFabric) {
         c.strokeStyle = 'rgba(154,91,0,.35)'; c.lineWidth = 1.2;
         for (let d = -th; d < tw + th; d += 9) { c.beginPath(); c.moveTo(x + d, y + th); c.lineTo(x + d + th, y); c.stroke(); }
-      } else if (img) drawImg();
+      } else if (img) {
+        drawImg();
+        // the backdrop.com logo, as the panel shows it: dark on a light corner, white on a dark one
+        const lr = logoRect(geo, set.s0.get(key)), L = getLogos();
+        if (lr && L.dark.ready && L.light.ready) {
+          const lx = mx(lr.x0), ly = my(lr.y1), lw = (lr.x1 - lr.x0) * k, lh = (lr.y1 - lr.y0) * k;
+          let lum = 1;
+          try {
+            const px = c.getImageData(Math.round(lx * dpr), Math.round(ly * dpr), Math.max(1, Math.round(lw * dpr)), Math.max(1, Math.round(lh * dpr))).data;
+            let sum = 0, n = 0;
+            for (let p = 0; p < px.length; p += 16) { sum += 0.2126 * px[p] + 0.7152 * px[p + 1] + 0.0722 * px[p + 2]; n++; }
+            lum = n ? sum / n / 255 : 1;
+          } catch (e) { /* tainted canvas: keep the dark logo */ }
+          c.drawImage((lum > 0.5 ? L.dark : L.light).canvas, lx, ly, lw, lh);
+        }
+      }
       c.restore();
       c.strokeStyle = '#b9b2a2'; c.lineWidth = 1; c.strokeRect(x + 0.5, y + 0.5, tw - 1, th - 1);
       const bx = x + tw / 2, by = y + 15;
