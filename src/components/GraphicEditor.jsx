@@ -159,18 +159,11 @@ export default function GraphicEditor({ engRef, items, edit, msg, onSelectKey, o
         for (let d = -th; d < tw + th; d += 9) { c.beginPath(); c.moveTo(x + d, y + th); c.lineTo(x + d + th, y); c.stroke(); }
       } else if (img) {
         drawImg();
-        // the backdrop.com logo (once per graphic, on its bottom-right face), as the panel shows it: dark on a light corner, white on a dark one
+        // the backdrop.com logo (once per graphic, on its bottom-right face): white on a black plate, as the panel shows it
         const lr = key === set.logoKey ? logoRect(geo, set.s0.get(key)) : null, L = getLogos();
-        if (lr && L.dark.ready && L.light.ready) {
-          const lx = mx(lr.x0), ly = my(lr.y1), lw = (lr.x1 - lr.x0) * k, lh = (lr.y1 - lr.y0) * k;
-          let lum = 1;
-          try {
-            const px = c.getImageData(Math.round(lx * dpr), Math.round(ly * dpr), Math.max(1, Math.round(lw * dpr)), Math.max(1, Math.round(lh * dpr))).data;
-            let sum = 0, n = 0;
-            for (let p = 0; p < px.length; p += 16) { sum += 0.2126 * px[p] + 0.7152 * px[p + 1] + 0.0722 * px[p + 2]; n++; }
-            lum = n ? sum / n / 255 : 1;
-          } catch (e) { /* tainted canvas: keep the dark logo */ }
-          c.drawImage((lum > 0.5 ? L.dark : L.light).canvas, lx, ly, lw, lh);
+        if (lr && L.light.ready) {
+          c.fillStyle = '#000'; c.fillRect(mx(lr.x0), my(lr.y1), (lr.x1 - lr.x0) * k, (lr.y1 - lr.y0) * k);
+          c.drawImage(L.light.canvas, mx(lr.lx0), my(lr.ly1), (lr.lx1 - lr.lx0) * k, (lr.ly1 - lr.ly0) * k);
         }
       }
       c.restore();

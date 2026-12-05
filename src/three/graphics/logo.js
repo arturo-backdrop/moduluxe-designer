@@ -2,20 +2,20 @@
 // that is on the face at the right end of its strip.
 // It is always on (no toggle) and is drawn by the panel shader, so the 3D view, screenshots, the AI render and the
 // quote PDF all show it; the editor's unrolled view draws the same rectangle with `logoRect`.
-// The light or dark version is picked by how bright the panel is under the logo (the shader samples it).
+// It is the white logo on a black plate, so it reads on any graphic.
 import * as THREE from 'three';
 import { notifyImagesChanged } from './store.js';
 
 const IN = 0.0254;
 export const LOGO_MARGIN = 2 * IN;                       // from the right and bottom edges of the face
-const LOGO_SHARE = 0.3;                                  // of the width of the face it sits on…
-const LOGO_MIN = 12 * IN, LOGO_MAX = 24 * IN;            // …within these widths
+const LOGO_W = 12 * IN;                                  // the same size on every graphic (smaller only where a face is too small for it)
 const LOGO_MAX_H_SHARE = 0.3;                            // and never taller than this share of the face
+const LOGO_PAD = 0.25;                                   // black plate around the logo, as a share of the logo's height
 export const LOGO_ASPECT = 821 / 314;                    // width / height of the artwork
 const LOGO_TEX_W = 1024;
 
 const BASE = import.meta.env?.BASE_URL ?? '/';                 // no env outside Vite (the Node tests)
-const SRC = { dark: `${BASE}backdrop-logo.png`, light: `${BASE}backdrop-logo-inverse.png` };   // dark text for light panels, white text for dark ones
+const SRC = { light: `${BASE}backdrop-logo-inverse.png` };      // white text: it sits on a black plate
 
 function makeLogo(url) {
   const canvas = document.createElement('canvas');
@@ -38,8 +38,8 @@ function makeLogo(url) {
   return entry;
 }
 let logos = null;
-/** { dark, light }: each { tex, canvas, ready }. Loaded once, on first use. */
-export const getLogos = () => (logos ||= { dark: makeLogo(SRC.dark), light: makeLogo(SRC.light) });
+/** { light }: { tex, canvas, ready }. Loaded once, on first use. */
+export const getLogos = () => (logos ||= { light: makeLogo(SRC.light) });
 
 /** The face of a set that carries the logo: the one that ends furthest right on the strip, the lowest of those (a header stacked on a panel ends there too). */
 export function logoKey(set, geo) {
@@ -55,12 +55,14 @@ export function logoKey(set, geo) {
 /**
  * Where the logo sits on a face, in strip coordinates (x along the strip, y = height), or null when the face is too small.
  * `s0` is where the face starts on the strip; `geo` is its faceGeo (w, top, bot).
+ * x0..y1 is the black plate; lx0..ly1 the (white) logo on it.
  */
 export function logoRect(geo, s0) {
-  const fh = geo.top - geo.bot;
-  let w = Math.min(Math.max(geo.w * LOGO_SHARE, LOGO_MIN), LOGO_MAX, geo.w - 2 * LOGO_MARGIN);
-  w = Math.min(w, (fh * LOGO_MAX_H_SHARE) * LOGO_ASPECT);
+  const fh = geo.top - geo.bot, padOf = (lw) => (lw / LOGO_ASPECT) * LOGO_PAD;
+  let w = LOGO_W;
+  w = Math.min(w, (geo.w - 2 * LOGO_MARGIN) / (1 + (2 * LOGO_PAD) / LOGO_ASPECT), (fh * LOGO_MAX_H_SHARE) / (1 + 2 * LOGO_PAD) * LOGO_ASPECT);
   if (!(w > 1 * IN)) return null;
-  const h = w / LOGO_ASPECT, x1 = s0 + geo.w - LOGO_MARGIN, y0 = geo.bot + LOGO_MARGIN;
-  return { x0: x1 - w, x1, y0, y1: y0 + h };
+  const h = w / LOGO_ASPECT, pad = padOf(w), x1 = s0 + geo.w - LOGO_MARGIN, y0 = geo.bot + LOGO_MARGIN;
+  const x0 = x1 - w - 2 * pad, y1 = y0 + h + 2 * pad;
+  return { x0, x1, y0, y1, lx0: x0 + pad, lx1: x1 - pad, ly0: y0 + pad, ly1: y1 - pad };
 }

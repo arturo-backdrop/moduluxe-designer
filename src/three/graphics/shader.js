@@ -21,19 +21,13 @@ uniform float uHas, uOpacity, uReveal, uStripW, uS0, uHalfW, uMid;
 uniform vec2 uCenter, uSize;
 uniform vec3 uN, uAxis, uCenterP, uUp;
 uniform float uVOff, uRot, uGlow;
-uniform sampler2D uLogoD, uLogoL;
-uniform vec4 uLogoRect;                                                             // x0, y0, x1, y1 in strip coordinates (sx, height)
+uniform sampler2D uLogo;
+uniform vec4 uLogoRect, uLogoIn;                                                    // the black plate and the logo on it: x0, y0, x1, y1 in strip coordinates (sx, height)
 uniform float uLogoOn;
 // the graphic's uv at a point of the strip
 vec2 gfxUv(vec2 p) {
   vec2 dm = p - uCenter; float rc = cos(uRot), rs = sin(uRot);
   return vec2(dm.x * rc - dm.y * rs, dm.x * rs + dm.y * rc) / uSize + 0.5;
-}
-// how bright the panel looks at a point of the strip: the graphic over the fabric
-float gfxLum(vec2 p, vec3 fabric) {
-  vec2 t = gfxUv(p); vec4 g = textureLod(uGfx, t, 4.0);                              // explicit lod: it is read inside a branch
-  float a = g.a * step(0.0, t.x) * step(0.0, t.y) * step(t.x, 1.0) * step(t.y, 1.0);
-  return dot(mix(fabric, g.rgb, a), vec3(0.2126, 0.7152, 0.0722));
 }`;
 
 const FRAGMENT_BODY = `vec3 gfxCol = vec3(0.0); float gfxA = 0.0;
@@ -55,18 +49,15 @@ const FRAGMENT_BODY = `vec3 gfxCol = vec3(0.0); float gfxA = 0.0;
   gfxCol = g.rgb; gfxA = a;
   vec3 col = mix(diffuseColor.rgb, g.rgb, a);
   // the backdrop.com logo in the bottom-right corner of the face (on the face itself, not on the fabric's edge)
-  vec2 lUv = (sp - uLogoRect.xy) / (uLogoRect.zw - uLogoRect.xy);
-  float inLogo = uLogoOn * uHas * step(0.5, dot(gn, uN)) * step(0.0, lUv.x) * step(0.0, lUv.y) * step(lUv.x, 1.0) * step(lUv.y, 1.0);
-  vec4 lgD = texture2D(uLogoD, lUv), lgL = texture2D(uLogoL, lUv);                // read outside the branch (mipmaps need it)
-  if (inLogo > 0.5) {
-    vec2 lc = (uLogoRect.xy + uLogoRect.zw) * 0.5, lh = (uLogoRect.zw - uLogoRect.xy) * 0.4;
-    float lum = (gfxLum(lc, diffuseColor.rgb) + gfxLum(lc - lh, diffuseColor.rgb) + gfxLum(lc + lh, diffuseColor.rgb)
-               + gfxLum(lc + vec2(lh.x, -lh.y), diffuseColor.rgb) + gfxLum(lc + vec2(-lh.x, lh.y), diffuseColor.rgb)) / 5.0;
-    vec4 lg = lum > 0.22 ? lgD : lgL;                                              // linear luminance: ~0.5 on screen
-    float la = lg.a * k * uOpacity;
-    col = mix(col, lg.rgb, la);
-    float oa = a + la * (1.0 - a);                                                  // the logo over the graphic, for a lightbox's light
-    gfxCol = (gfxCol * a * (1.0 - la) + lg.rgb * la) / max(oa, 1e-4); gfxA = oa;
+  vec2 pUv = (sp - uLogoRect.xy) / (uLogoRect.zw - uLogoRect.xy), lUv = (sp - uLogoIn.xy) / (uLogoIn.zw - uLogoIn.xy);
+  float inPlate = uLogoOn * uHas * step(0.5, dot(gn, uN)) * step(0.0, pUv.x) * step(0.0, pUv.y) * step(pUv.x, 1.0) * step(pUv.y, 1.0);
+  vec4 lg = texture2D(uLogo, clamp(lUv, 0.0, 1.0)) * step(0.0, lUv.x) * step(0.0, lUv.y) * step(lUv.x, 1.0) * step(lUv.y, 1.0);   // read outside the branch (mipmaps need it)
+  if (inPlate > 0.5) {
+    vec3 lc = mix(vec3(0.0), lg.rgb, lg.a);                                         // white logo on black
+    float la = k * uOpacity;
+    col = mix(col, lc, la);
+    float oa = a + la * (1.0 - a);                                                  // the plate over the graphic, for a lightbox's light
+    gfxCol = (gfxCol * a * (1.0 - la) + lc * la) / max(oa, 1e-4); gfxA = oa;
   }
   float sweep = smoothstep(0.0, 0.12, k) * (1.0 - smoothstep(0.12, 1.0, k)) * onFace * uHas;
   col += vec3(1.0, 0.84, 0.5) * sweep * 0.3 * step(uReveal, 0.995);
@@ -93,10 +84,10 @@ export function patchMaterial(mat, meshToCont) {
     uS0: { value: 0 }, uHalfW: { value: 0.5 }, uMid: { value: -1e9 },
     uUp: { value: new THREE.Vector3(0, 1, 0) }, uVOff: { value: 0 }, uRot: { value: 0 }, uGlow: { value: mat.name === EMISSIVE_MAT ? LIT_GLOW : 0 }, uN: { value: new THREE.Vector3(0, 0, 1) }, uAxis: { value: new THREE.Vector3(1, 0, 0) }, uCenterP: { value: new THREE.Vector3() },
     uMeshToCont: { value: meshToCont },
-    uLogoD: { value: blankTex }, uLogoL: { value: blankTex }, uLogoRect: { value: new THREE.Vector4(0, 0, -1, -1) }, uLogoOn: { value: 0 },
+    uLogo: { value: blankTex }, uLogoRect: { value: new THREE.Vector4(0, 0, -1, -1) }, uLogoIn: { value: new THREE.Vector4(0, 0, -1, -1) }, uLogoOn: { value: 0 },
   };
   matU.set(mat, u);
-  mat.customProgramCacheKey = () => 'moduluxe-panel-gfx16';
+  mat.customProgramCacheKey = () => 'moduluxe-panel-gfx17';
   mat.onBeforeCompile = (sh) => {
     Object.assign(sh.uniforms, u);
     sh.vertexShader = sh.vertexShader

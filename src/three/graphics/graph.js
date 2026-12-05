@@ -70,8 +70,8 @@ export function applyGraph(itemGroup, items, graph) {
         u.uVOff.value = g.geo.get(key).vOff; const P = gfxPose(gx); u.uRot.value = (P.deg * Math.PI) / 180;
         u.uCenter.value.set(gx.cx, gx.oy + set.bot + set.h / 2); u.uSize.value.set(P.iw * gx.scale, P.ih * gx.scale);
         const L = getLogos(), lk = set.logoKey, lr = lk ? logoRect(g.geo.get(lk), set.s0.get(lk)) : null;   // the backdrop.com logo, once per graphic, always on
-        u.uLogoD.value = L.dark.tex; u.uLogoL.value = L.light.tex; u.uLogoOn.value = lr && L.dark.ready && L.light.ready ? 1 : 0;
-        if (lr) u.uLogoRect.value.set(lr.x0, lr.y0, lr.x1, lr.y1);
+        u.uLogo.value = L.light.tex; u.uLogoOn.value = lr && L.light.ready ? 1 : 0;
+        if (lr) { u.uLogoRect.value.set(lr.x0, lr.y0, lr.x1, lr.y1); u.uLogoIn.value.set(lr.lx0, lr.ly0, lr.lx1, lr.ly1); }
         if (prevTex !== im.tex) { u.uReveal.value = 0; reveals.set(mat, { t0: now }); }
       }
     }
