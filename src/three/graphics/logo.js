@@ -74,8 +74,9 @@ const fits = (geo) => {
 };
 
 // ── the logo in the 3D view: a plate of its own, not part of the graphic's projection ──
-// One flat plate per graphic, lying on the bottom-right corner of its last face. Every plate has the same real-world size
-// (LOGO_WIDTH), whatever the size of the panel or of the graphic, so they look alike on every panel (perspective apart).
+// One flat plate per graphic, lying on the bottom-right corner of its last face. Every plate is LOGO_WIDTH wide (12") at the
+// distance the camera is looking at, and is scaled by its own distance from the camera (within a range) so that all of them
+// look the same size on screen whatever the size of the panel or the graphic; zooming out shrinks them with the booth.
 function makePlateTexture(logoCanvas) {
   const H = 256, pad = (H / (1 + 2 * LOGO_PAD)) * LOGO_PAD, lh = H - 2 * pad, lw = lh * LOGO_ASPECT, W = Math.round(lw + 2 * pad);
   const cv = document.createElement('canvas'); cv.width = W; cv.height = H;
@@ -89,7 +90,7 @@ function makePlateTexture(logoCanvas) {
 
 const ray = new THREE.Raycaster(), _o = new THREE.Vector3(), _d = new THREE.Vector3();
 const _p = new THREE.Vector3(), _c = new THREE.Vector3(), _m = new THREE.Matrix4(), _z = new THREE.Vector3();
-/** Create the plates (they live in `parent`). `update(graph, meshesOf)` every frame (`meshesOf(key)`: the fabric meshes of a face); `dispose()` when the view goes away. */
+/** Create the plates (they live in `parent`). `update(graph, camera, target, meshesOf)` every frame (`meshesOf(key)`: the fabric meshes of a face); `dispose()` when the view goes away. */
 export function createLogoPlates(parent) {
   const group = new THREE.Group(); group.name = 'backdrop-logo-plates'; parent.add(group);
   const geom = new THREE.PlaneGeometry(1, 1), mats = [], plates = new Map();   // set key -> mesh
@@ -101,7 +102,7 @@ export function createLogoPlates(parent) {
   const shared = material();
   return {
     group,
-    update(graph, meshesOf) {
+    update(graph, camera, target, meshesOf) {
       const L = getLogos().light;
       if (L.ready && texFor !== L.canvas) { tex?.dispose(); tex = makePlateTexture(L.canvas); texFor = L.canvas; shared.map = tex; shared.needsUpdate = true; }
       const live = new Set();
@@ -130,7 +131,8 @@ export function createLogoPlates(parent) {
         _c.copy(_p).addScaledVector(geo.n, mesh.userData.surf + 0.012);                // 12 mm off the fabric, so it never sinks into it
         const plateOf = (lw) => lw + (2 * LOGO_PAD * lw) / LOGO_ASPECT;
         // 12" wide, tucked a margin in from the corner; a face too narrow for that (a door leaf) gets a smaller margin, then a smaller plate, so it is never cut off
-        let logoW = LOGO_WIDTH; if (plateOf(logoW) > geo.w - 0.02) logoW = (geo.w - 0.02) / (plateOf(1));
+        const near = THREE.MathUtils.clamp(_c.distanceTo(camera.position) / Math.max(camera.position.distanceTo(target), 0.5), 0.6, 1.8);   // nearer than the focus: smaller, farther: bigger
+        let logoW = LOGO_WIDTH * near; if (plateOf(logoW) > geo.w - 0.02) logoW = (geo.w - 0.02) / (plateOf(1));
         const h = logoW / LOGO_ASPECT, m = Math.max(0.01, Math.min(logoW * LOGO_MARGIN, geo.w - plateOf(logoW) - 0.01));
         const pw = plateOf(logoW), ph = h * (1 + 2 * LOGO_PAD);
         _c.addScaledVector(geo.r, -(m + pw / 2)).y += m + ph / 2;
