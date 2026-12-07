@@ -32,6 +32,10 @@ function springEase(t) {
 // ── Settings ──────────────────────────────────────────────────
 const S = {
   bg:   { top: 0xf7f7f7, bottom: 0xcccccc },   // near white (top) → gray (bottom)
+  // Subtle repeating Backdrop logo on the backdrop. Static texture sampled in the
+  // background shader (no per-frame cost); it is also in screenshots / AI render captures.
+  // Tweak live from the console: __bgPattern({ opacity: .08, scale: 3, angle: -20, tint: [.55,.55,.55] })
+  bgPattern: { enabled: true, opacity: 0.07, scale: 3.2, angle: -18, tint: [0.50, 0.50, 0.50] },  // scale = tile rows per screen height, angle in deg
   fog:  { color: 0xe1e1e1, density: 0.018 },    // midpoint of the gradient so the floor edge blends in
   ambient: 0.1, key: 1.5, fill: 0.12, rim: 0.1, top: 0.1, side: 0.12, hemi: 0.12,
   floor: { roughness: 0.25, normalScale: 1.1, tiling: 2, tilingRough: 3.5, bevel: 0.01 },  // bevel in m; 0 = old sharp box
@@ -266,23 +270,68 @@ export default function Viewport({ config, floorSize, sceneItems, onSceneItemsCh
         t:      { value:new THREE.Color(S.bg.top) },
         b:      { value:new THREE.Color(S.bg.bottom) },
         aspect: { value:window.innerWidth / window.innerHeight },
+        pat:    { value:null },
+        patOp:  { value:0 },
+        patScale:{ value:S.bgPattern.scale },
+        patRot: { value:0 },
+        patTint:{ value:new THREE.Vector3(...S.bgPattern.tint) },
       },
       vertexShader:  'varying vec2 v;void main(){v=uv;gl_Position=vec4(position,1.0);}',
       // Photo-studio backdrop: eased top→bottom falloff, soft backlight glow
       // behind the booth (slightly above center) and a subtle corner vignette.
       fragmentShader:`
         uniform vec3 t, b; uniform float aspect; varying vec2 v;
+        uniform sampler2D pat; uniform float patOp, patScale, patRot; uniform vec3 patTint;
         void main(){
           vec3 col = mix(b, t, smoothstep(0.0, 0.85, v.y));
           vec2 p = (v - vec2(0.5, 0.58)) * vec2(aspect, 1.0);
           col += vec3(0.045) * (1.0 - smoothstep(0.0, 0.75, length(p)));
           vec2 q = (v - 0.5) * vec2(aspect, 1.0);
           col *= 1.0 - 0.07 * smoothstep(0.45, 1.15, length(q));
+          if (patOp > 0.0) {
+            float c = cos(patRot), s = sin(patRot);
+            vec2 r = vec2(c * q.x - s * q.y, s * q.x + c * q.y);
+            float a = texture2D(pat, r * patScale * 0.5 + 0.5).a;
+            col = mix(col, patTint, a * patOp);
+          }
           gl_FragColor = vec4(col, 1.0);
         }`,
       depthWrite:false, depthTest:false,
     });
     bgScene.add(new THREE.Mesh(new THREE.PlaneGeometry(2,2), bgMat));
+
+    // Backdrop logo pattern: one 512x512 tile (2 rows, 2nd row half-offset), built once
+    const applyBgPattern = (o = {}) => {
+      Object.assign(S.bgPattern, o);
+      const P = S.bgPattern, u = bgMat.uniforms;
+      u.patOp.value = P.enabled ? P.opacity : 0;
+      u.patScale.value = P.scale;
+      u.patRot.value = P.angle * Math.PI / 180;
+      u.patTint.value.set(...P.tint);
+      wake();
+    };
+    {
+      const img = new Image();
+      img.onload = () => {
+        const cv = document.createElement('canvas'); cv.width = cv.height = 512;
+        const cx = cv.getContext('2d');
+        const lw = 300, lh = lw * img.height / img.width;
+        cx.imageSmoothingQuality = 'high';
+        cx.drawImage(img, 256 - lw / 2, 128 - lh / 2, lw, lh);          // row 1, centered
+        cx.drawImage(img, -lw / 2, 384 - lh / 2, lw, lh);               // row 2, offset half a tile (wraps)
+        cx.drawImage(img, 512 - lw / 2, 384 - lh / 2, lw, lh);
+        const tex = new THREE.CanvasTexture(cv);
+        tex.wrapS = tex.wrapT = THREE.RepeatWrapping;
+        tex.anisotropy = renderer.capabilities.getMaxAnisotropy();
+        tex.colorSpace = THREE.NoColorSpace;
+        bgMat.uniforms.pat.value = tex;
+        const qp = new URLSearchParams(location.search).get('bgp');      // ?bgp=opacity,scale,angle,r,g,b (for previews)
+        if (qp) { const [op, sc, an, r, g, b] = qp.split(',').map(Number); applyBgPattern({ opacity: op, scale: sc, angle: an, ...(Number.isFinite(r) ? { tint: [r, g, b] } : {}) }); }
+        else applyBgPattern();
+      };
+      img.src = `${import.meta.env.BASE_URL}backdrop-logo.png`;
+      window.__bgPattern = applyBgPattern;
+    }
 
     // Main scene
     const scene = new THREE.Scene();
