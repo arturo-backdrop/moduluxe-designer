@@ -9,7 +9,7 @@ import { notifyImagesChanged } from './store.js';
 const IN = 0.0254;
 export const LOGO_WIDTH = 12 * IN;                       // the logo is 12" wide on every graphic (the plate around it is a little bigger)
 export const LOGO_EDITOR_PX = 56;                        // its width in the editor's unrolled view, in CSS px
-const LOGO_MARGIN = 0.2;                                 // gap to the right and bottom edges of the face, as a share of the logo's width
+const LOGO_MARGIN = 0.35;                                 // gap to the right and bottom edges of the face, as a share of the logo's width
 const LOGO_MAX_H_SHARE = 0.6;                            // never taller than this share of the face
 const LOGO_PAD = 0.25;                                   // black plate around the logo, as a share of the logo's height
 export const LOGO_RADIUS = 0.3;                          // plate corner radius, as a share of the plate's height
@@ -112,20 +112,27 @@ export function createLogoPlates(parent) {
         let mesh = plates.get(id);
         if (!mesh) { mesh = new THREE.Mesh(geom, shared); mesh.renderOrder = 5; mesh.frustumCulled = false; group.add(mesh); plates.set(id, mesh); }
         if (mesh.userData.graph !== graph) {                                           // where the fabric really is: the snap plane can sit behind it
-          mesh.userData.graph = graph; mesh.userData.surf = 0;
+          mesh.userData.graph = graph; mesh.userData.surf = -1;
           const objs = meshesOf ? meshesOf(lk) : [];
-          if (objs.length) {
-            _o.copy(geo.R).addScaledVector(geo.r, -0.25); _o.y = geo.bot + 0.3; _o.addScaledVector(geo.n, 1); _d.copy(geo.n).negate();
-            ray.set(_o, _d); ray.far = 2;
-            const hit = ray.intersectObjects(objs, false)[0];
-            if (hit) mesh.userData.surf = 1 - hit.distance;                             // signed distance of the fabric from the snap plane, along the normal
+          if (objs.length) {                                                           // sample under the whole plate and take the most outward point (edges overlap, fabric bulges)
+            const lw = LOGO_WIDTH * (1 + LOGO_MARGIN) + 0.05;
+            for (const dx of [0.03, lw / 2, lw]) for (const y of [0.05, 0.2, 0.35]) {
+              _o.copy(geo.R).addScaledVector(geo.r, -dx); _o.y = geo.bot + y; _o.addScaledVector(geo.n, 1); _d.copy(geo.n).negate();
+              ray.set(_o, _d); ray.far = 2;
+              const hit = ray.intersectObjects(objs, false)[0];
+              if (hit) mesh.userData.surf = Math.max(mesh.userData.surf, 1 - hit.distance);   // signed distance of the fabric from the snap plane, along the normal
+            }
           }
+          if (mesh.userData.surf === -1) mesh.userData.surf = 0;
         }
         // where the plate's bottom-right corner goes: the face's right end, at the bottom (strip y = height), a margin in
         _p.copy(geo.R); _p.y = geo.bot;                                                // faces are walls: `up` is world up
-        _c.copy(_p).addScaledVector(geo.n, mesh.userData.surf + 0.004);                // 4 mm off the fabric, so it never sinks into it
-        const logoW = LOGO_WIDTH, h = logoW / LOGO_ASPECT, m = logoW * LOGO_MARGIN;
-        const pw = logoW + 2 * LOGO_PAD * h, ph = h * (1 + 2 * LOGO_PAD);
+        _c.copy(_p).addScaledVector(geo.n, mesh.userData.surf + 0.012);                // 12 mm off the fabric, so it never sinks into it
+        const plateOf = (lw) => lw + (2 * LOGO_PAD * lw) / LOGO_ASPECT;
+        // 12" wide, tucked a margin in from the corner; a face too narrow for that (a door leaf) gets a smaller margin, then a smaller plate, so it is never cut off
+        let logoW = LOGO_WIDTH; if (plateOf(logoW) > geo.w - 0.02) logoW = (geo.w - 0.02) / (plateOf(1));
+        const h = logoW / LOGO_ASPECT, m = Math.max(0.01, Math.min(logoW * LOGO_MARGIN, geo.w - plateOf(logoW) - 0.01));
+        const pw = plateOf(logoW), ph = h * (1 + 2 * LOGO_PAD);
         _c.addScaledVector(geo.r, -(m + pw / 2)).y += m + ph / 2;
         _m.makeBasis(geo.r, _z.set(0, 1, 0), geo.n);
         mesh.position.copy(_c); mesh.quaternion.setFromRotationMatrix(_m); mesh.scale.set(pw, ph, 1);
