@@ -7,7 +7,7 @@ import * as THREE from 'three';
 import { notifyImagesChanged } from './store.js';
 
 const IN = 0.0254;
-export const LOGO_SCREEN = 0.1;                          // logo width as a share of the viewport height: the same size on screen at any zoom, on any graphic
+export const LOGO_WIDTH = 12 * IN;                       // the logo is 12" wide on every graphic (the plate around it is a little bigger)
 export const LOGO_EDITOR_PX = 56;                        // its width in the editor's unrolled view, in CSS px
 const LOGO_MARGIN = 0.2;                                 // gap to the right and bottom edges of the face, as a share of the logo's width
 const LOGO_MAX_H_SHARE = 0.6;                            // never taller than this share of the face
@@ -74,9 +74,8 @@ const fits = (geo) => {
 };
 
 // ── the logo in the 3D view: a plate of its own, not part of the graphic's projection ──
-// One flat plate per graphic, lying on the bottom-right corner of its last face. Its size is set every frame from ITS OWN
-// distance to the camera, so on screen every logo is the same size (a share of the viewport height) at any zoom, however
-// near or far its panel is and whatever the size of the panel or of the graphic.
+// One flat plate per graphic, lying on the bottom-right corner of its last face. Every plate has the same real-world size
+// (LOGO_WIDTH), whatever the size of the panel or of the graphic, so they look alike on every panel (perspective apart).
 function makePlateTexture(logoCanvas) {
   const H = 256, pad = (H / (1 + 2 * LOGO_PAD)) * LOGO_PAD, lh = H - 2 * pad, lw = lh * LOGO_ASPECT, W = Math.round(lw + 2 * pad);
   const cv = document.createElement('canvas'); cv.width = W; cv.height = H;
@@ -90,7 +89,7 @@ function makePlateTexture(logoCanvas) {
 
 const ray = new THREE.Raycaster(), _o = new THREE.Vector3(), _d = new THREE.Vector3();
 const _p = new THREE.Vector3(), _c = new THREE.Vector3(), _m = new THREE.Matrix4(), _z = new THREE.Vector3();
-/** Create the plates (they live in `parent`). `update(graph, camera, meshesOf)` every frame (`meshesOf(key)`: the fabric meshes of a face); `dispose()` when the view goes away. */
+/** Create the plates (they live in `parent`). `update(graph, meshesOf)` every frame (`meshesOf(key)`: the fabric meshes of a face); `dispose()` when the view goes away. */
 export function createLogoPlates(parent) {
   const group = new THREE.Group(); group.name = 'backdrop-logo-plates'; parent.add(group);
   const geom = new THREE.PlaneGeometry(1, 1), mats = [], plates = new Map();   // set key -> mesh
@@ -102,10 +101,9 @@ export function createLogoPlates(parent) {
   const shared = material();
   return {
     group,
-    update(graph, camera, meshesOf) {
+    update(graph, meshesOf) {
       const L = getLogos().light;
       if (L.ready && texFor !== L.canvas) { tex?.dispose(); tex = makePlateTexture(L.canvas); texFor = L.canvas; shared.map = tex; shared.needsUpdate = true; }
-      const perM = 2 * Math.tan(THREE.MathUtils.degToRad(camera.fov) / 2) / (camera.zoom || 1);   // viewport height per metre of distance
       const live = new Set();
       for (const set of graph ? graph.sets : []) {
         const lk = set.logoKey, geo = lk && graph.geo.get(lk);
@@ -126,8 +124,7 @@ export function createLogoPlates(parent) {
         // where the plate's bottom-right corner goes: the face's right end, at the bottom (strip y = height), a margin in
         _p.copy(geo.R); _p.y = geo.bot;                                                // faces are walls: `up` is world up
         _c.copy(_p).addScaledVector(geo.n, mesh.userData.surf + 0.004);                // 4 mm off the fabric, so it never sinks into it
-        // size: the logo is LOGO_SCREEN of the viewport height wide at this plate's own distance
-        const logoW = _c.distanceTo(camera.position) * perM * LOGO_SCREEN, h = logoW / LOGO_ASPECT, m = logoW * LOGO_MARGIN;
+        const logoW = LOGO_WIDTH, h = logoW / LOGO_ASPECT, m = logoW * LOGO_MARGIN;
         const pw = logoW + 2 * LOGO_PAD * h, ph = h * (1 + 2 * LOGO_PAD);
         _c.addScaledVector(geo.r, -(m + pw / 2)).y += m + ph / 2;
         _m.makeBasis(geo.r, _z.set(0, 1, 0), geo.n);
