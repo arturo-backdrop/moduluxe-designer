@@ -3,7 +3,7 @@ import * as THREE from 'three';
 import { viewfinderRect } from '../viewfinder.js';
 import { OrbitControls } from 'three/examples/jsm/controls/OrbitControls.js';
 import { matU, LIT_EMISSIVE_INTENSITY } from '../three/graphics/shader.js';
-import { ensurePanel, hasFaceAbove, opRowRefit, isGraphicPanel, buildGraph, applyGraph, tickGraphics, graphSignature, faceKey, splitKey, canAdd, opUpdate, onImagesChanged, ensureImages, usedImageIds, setMaxTexture, gfxMemoryMB, baseFace, ARCH, getLogos, placeLogosFor } from '../three/graphics/index.js';
+import { ensurePanel, hasFaceAbove, opRowRefit, isGraphicPanel, buildGraph, applyGraph, tickGraphics, graphSignature, faceKey, splitKey, canAdd, opUpdate, onImagesChanged, ensureImages, usedImageIds, setMaxTexture, gfxMemoryMB, baseFace, ARCH, getLogos, createLogoPlates } from '../three/graphics/index.js';
 import { createFloorSlab } from '../three/floorSlab.js';
 import { createContactShadows } from '../three/contactShadows.js';
 import { EXRLoader } from 'three/examples/jsm/loaders/EXRLoader.js';
@@ -1793,6 +1793,7 @@ export default function Viewport({ config, floorSize, sceneItems, onSceneItemsCh
     const gfxNdc = new THREE.Vector2(), gfxPlane = new THREE.Plane(), gfxTmp = new THREE.Vector3();
     const offImages = onImagesChanged(() => { gfxDirty = true; wake(); });
     getLogos();                                       // the backdrop.com logo every panel graphic carries: load it up front
+    const logoPlates = createLogoPlates(scene);
     setMaxTexture(renderer.capabilities.maxTextureSize);
 
     function gfxFrame(now) {
@@ -1804,7 +1805,7 @@ export default function Viewport({ config, floorSize, sceneItems, onSceneItemsCh
         if (gfxEditRef.current) gfxRebuildBadges();
         gfxSubs.forEach(fn => fn(gfxGraph));
       }
-      placeLogosFor(itemGroup, gfxGraph, camera, controls.target);   // the backdrop.com logo keeps one size on screen
+      logoPlates.update(gfxGraph, camera, (key) => { const { uid, face } = splitKey(key); const c = itemGroup.children.find((x) => x.userData.uid === uid); return c?.userData.gfxFaces?.[face]?.meshes || []; });   // the backdrop.com logo plates keep one size on screen
       if (tickGraphics(itemGroup, now)) wake(100);   // keep drawing while a sweep plays
       const editGeo = gfxEditRef.current && gfxGraph ? gfxGraph.geo.get(gfxEditRef.current.key) : null;
       controls.maxPolarAngle = editGeo && editGeo.down ? 2.4 : Math.PI / 2 - 0.03;   // under a canopy the camera has to look up at it
@@ -3165,7 +3166,7 @@ export default function Viewport({ config, floorSize, sceneItems, onSceneItemsCh
       window.removeEventListener('viewport:zoom', onZoom);
       window.removeEventListener('viewport:add-model', onAddModel);
       window.removeEventListener('resize',      onResize);
-      renderer.dispose();
+      logoPlates.dispose(); renderer.dispose();
     };
   }, []);
 

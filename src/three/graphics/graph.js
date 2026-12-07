@@ -4,7 +4,7 @@ import { faceGeo } from './faces.js';
 import { components, layout } from './layout.js';
 import { getImage, glowColorOf } from './store.js';
 import { matU, blankTex } from './shader.js';
-import { getLogos, logoKey, placeLogos } from './logo.js';
+import { logoKey } from './logo.js';
 
 /**
  * Faces in the scene, and the sets of faces that share a graphic.
@@ -69,19 +69,11 @@ export function applyGraph(itemGroup, items, graph) {
         u.uHas.value = 1; u.uGfx.value = im.tex; u.uS0.value = set.s0.get(key); u.uStripW.value = set.stripW;
         u.uVOff.value = g.geo.get(key).vOff; const P = gfxPose(gx); u.uRot.value = (P.deg * Math.PI) / 180;
         u.uCenter.value.set(gx.cx, gx.oy + set.bot + set.h / 2); u.uSize.value.set(P.iw * gx.scale, P.ih * gx.scale);
-        const L = getLogos();                       // the backdrop.com logo, once per graphic, always on (sized and placed by `placeLogosFor`)
-        u.uLogo.value = L.light.tex; u.uLogoOn.value = set.logoKey && L.light.ready ? 1 : 0;
         if (prevTex !== im.tex) { u.uReveal.value = 0; reveals.set(mat, { t0: now }); }
       }
     }
     setGlowTint(c, tints);
   }
-}
-/** Size the graphics' logos for the camera (every frame): the same size on screen whatever the zoom. */
-export function placeLogosFor(itemGroup, graph, camera, target) {
-  if (!graph) return;
-  const byUid = new Map(itemGroup.children.map((c) => [c.userData.uid, c]));
-  placeLogos(graph, camera, target, (key) => { const { uid, face } = splitKey(key); return byUid.get(uid)?.userData.gfxFaces?.[face]?.mats || []; }, matU);
 }
 /** A lit fabric (a lightbox) glows on each side with the colour of that side's images (their average), or with its own colour where a side has none. */
 export function setGlowTint(container, colors) {

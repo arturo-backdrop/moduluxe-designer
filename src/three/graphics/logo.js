@@ -11,7 +11,6 @@ export const LOGO_SCREEN = 0.1;                          // logo width as a shar
 export const LOGO_EDITOR_PX = 56;                        // its width in the editor's unrolled view, in CSS px
 const LOGO_MARGIN = 0.2;                                 // gap to the right and bottom edges of the face, as a share of the logo's width
 const LOGO_MAX_H_SHARE = 0.6;                            // never taller than this share of the face
-const LOGO_FLOOR = 12 * IN;                               // the shared logo width never goes below 12" (a face that cannot hold it shrinks its own logo)
 const LOGO_PAD = 0.25;                                   // black plate around the logo, as a share of the logo's height
 export const LOGO_RADIUS = 0.3;                          // plate corner radius, as a share of the plate's height
 export const LOGO_ASPECT = 821 / 314;                    // width / height of the artwork
@@ -74,25 +73,69 @@ const fits = (geo) => {
   return Math.min(geo.w / k, (fh * LOGO_MAX_H_SHARE) / (1 + 2 * LOGO_PAD) * LOGO_ASPECT);
 };
 
-/**
- * Size every graphic's logo for the camera. They all get the SAME real-world size (so they look alike on every panel,
- * only perspective makes the nearer ones bigger), and that size follows the zoom: it is LOGO_SCREEN of the viewport
- * height at the distance of the point the camera looks at, so it also looks the same whatever the size of the booth.
- * It is capped by the smallest face that carries a logo (never below LOGO_FLOOR), so no logo is cut off.
- * Called every frame; `mats(key)` gives the fabric materials of a face, `matU` their uniforms.
- */
-export function placeLogos(graph, camera, target, mats, matU) {
-  if (!graph) return;
-  const perM = 2 * Math.tan(THREE.MathUtils.degToRad(camera.fov) / 2) / (camera.zoom || 1);   // viewport height per metre of distance
-  let w = camera.position.distanceTo(target) * perM * LOGO_SCREEN;
-  for (const set of graph.sets) { const geo = set.logoKey && graph.geo.get(set.logoKey); if (geo) w = Math.min(w, fits(geo)); }
-  w = Math.max(w, LOGO_FLOOR);
-  for (const set of graph.sets) {
-    const lk = set.logoKey, geo = lk && graph.geo.get(lk), lr = geo ? logoRect(geo, set.s0.get(lk), w) : null;
-    for (const key of set.keys) for (const mat of mats(key)) {
-      const u = matU.get(mat); if (!u) continue;
-      if (!lr) { u.uLogoOn.value = 0; continue; }
-      u.uLogoRect.value.set(lr.x0, lr.y0, lr.x1, lr.y1); u.uLogoIn.value.set(lr.lx0, lr.ly0, lr.lx1, lr.ly1);
-    }
-  }
+// ── the logo in the 3D view: a plate of its own, not part of the graphic's projection ──
+// One flat plate per graphic, lying on the bottom-right corner of its last face. Its size is set every frame from ITS OWN
+// distance to the camera, so on screen every logo is the same size (a share of the viewport height) at any zoom, however
+// near or far its panel is and whatever the size of the panel or of the graphic.
+function makePlateTexture(logoCanvas) {
+  const H = 256, pad = (H / (1 + 2 * LOGO_PAD)) * LOGO_PAD, lh = H - 2 * pad, lw = lh * LOGO_ASPECT, W = Math.round(lw + 2 * pad);
+  const cv = document.createElement('canvas'); cv.width = W; cv.height = H;
+  const x = cv.getContext('2d');
+  x.fillStyle = '#000'; x.beginPath(); x.roundRect(0, 0, W, H, H * LOGO_RADIUS); x.fill();
+  x.imageSmoothingQuality = 'high'; x.drawImage(logoCanvas, pad, pad, lw, lh);
+  const tex = new THREE.CanvasTexture(cv);
+  tex.colorSpace = THREE.SRGBColorSpace; tex.anisotropy = 8; tex.minFilter = THREE.LinearMipmapLinearFilter; tex.generateMipmaps = true;
+  return tex;
+}
+
+const ray = new THREE.Raycaster(), _o = new THREE.Vector3(), _d = new THREE.Vector3();
+const _p = new THREE.Vector3(), _c = new THREE.Vector3(), _m = new THREE.Matrix4(), _z = new THREE.Vector3();
+/** Create the plates (they live in `parent`). `update(graph, camera, meshesOf)` every frame (`meshesOf(key)`: the fabric meshes of a face); `dispose()` when the view goes away. */
+export function createLogoPlates(parent) {
+  const group = new THREE.Group(); group.name = 'backdrop-logo-plates'; parent.add(group);
+  const geom = new THREE.PlaneGeometry(1, 1), mats = [], plates = new Map();   // set key -> mesh
+  let tex = null, texFor = null;
+  const material = () => {
+    const m = new THREE.MeshBasicMaterial({ transparent: true, depthWrite: false, toneMapped: false, polygonOffset: true, polygonOffsetFactor: -4, polygonOffsetUnits: -4 });
+    mats.push(m); return m;
+  };
+  const shared = material();
+  return {
+    group,
+    update(graph, camera, meshesOf) {
+      const L = getLogos().light;
+      if (L.ready && texFor !== L.canvas) { tex?.dispose(); tex = makePlateTexture(L.canvas); texFor = L.canvas; shared.map = tex; shared.needsUpdate = true; }
+      const perM = 2 * Math.tan(THREE.MathUtils.degToRad(camera.fov) / 2) / (camera.zoom || 1);   // viewport height per metre of distance
+      const live = new Set();
+      for (const set of graph ? graph.sets : []) {
+        const lk = set.logoKey, geo = lk && graph.geo.get(lk);
+        if (!geo || !geo.hasFabric || geo.down || !set.g || !set.g.img || !tex) continue;
+        const id = `${set.id}:${set.part}`; live.add(id);
+        let mesh = plates.get(id);
+        if (!mesh) { mesh = new THREE.Mesh(geom, shared); mesh.renderOrder = 5; mesh.frustumCulled = false; group.add(mesh); plates.set(id, mesh); }
+        if (mesh.userData.graph !== graph) {                                           // where the fabric really is: the snap plane can sit behind it
+          mesh.userData.graph = graph; mesh.userData.surf = 0;
+          const objs = meshesOf ? meshesOf(lk) : [];
+          if (objs.length) {
+            _o.copy(geo.R).addScaledVector(geo.r, -0.25); _o.y = geo.bot + 0.3; _o.addScaledVector(geo.n, 1); _d.copy(geo.n).negate();
+            ray.set(_o, _d); ray.far = 2;
+            const hit = ray.intersectObjects(objs, false)[0];
+            if (hit) mesh.userData.surf = 1 - hit.distance;                             // signed distance of the fabric from the snap plane, along the normal
+          }
+        }
+        // where the plate's bottom-right corner goes: the face's right end, at the bottom (strip y = height), a margin in
+        _p.copy(geo.R); _p.y = geo.bot;                                                // faces are walls: `up` is world up
+        _c.copy(_p).addScaledVector(geo.n, mesh.userData.surf + 0.004);                // 4 mm off the fabric, so it never sinks into it
+        // size: the logo is LOGO_SCREEN of the viewport height wide at this plate's own distance
+        const logoW = _c.distanceTo(camera.position) * perM * LOGO_SCREEN, h = logoW / LOGO_ASPECT, m = logoW * LOGO_MARGIN;
+        const pw = logoW + 2 * LOGO_PAD * h, ph = h * (1 + 2 * LOGO_PAD);
+        _c.addScaledVector(geo.r, -(m + pw / 2)).y += m + ph / 2;
+        _m.makeBasis(geo.r, _z.set(0, 1, 0), geo.n);
+        mesh.position.copy(_c); mesh.quaternion.setFromRotationMatrix(_m); mesh.scale.set(pw, ph, 1);
+        mesh.visible = true;
+      }
+      for (const [id, mesh] of plates) if (!live.has(id)) { if (mesh.visible) mesh.visible = false; }
+    },
+    dispose() { parent.remove(group); geom.dispose(); mats.forEach((m) => m.dispose()); tex?.dispose(); },
+  };
 }
