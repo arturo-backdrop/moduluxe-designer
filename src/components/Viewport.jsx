@@ -32,10 +32,11 @@ function springEase(t) {
 // ── Settings ──────────────────────────────────────────────────
 const S = {
   bg:   { top: 0xf7f7f7, bottom: 0xcccccc },   // near white (top) → gray (bottom)
-  // Subtle repeating Backdrop logo on the backdrop. Static texture sampled in the
-  // background shader (no per-frame cost); it is also in screenshots / AI render captures.
-  // Tweak live from the console: __bgPattern({ opacity: .08, scale: 3, angle: -20, tint: [.55,.55,.55] })
-  bgPattern: { enabled: true, opacity: 0.07, scale: 3.2, angle: -18, tint: [0.50, 0.50, 0.50] },  // scale = tile rows per screen height, angle in deg
+  // Subtle repeating Backdrop logo on the backdrop: pinned to the screen (does not move with the
+  // camera) but mapped on a sphere seen from the inside, so it curves slightly at the edges. Static texture sampled in the background shader: no
+  // per-frame cost. It is also in screenshots / AI render captures.
+  // Tweak live from the console: __bgPattern({ opacity: .06, count: 43, angle: 0, tint: [.45,.45,.45] })
+  bgPattern: { enabled: true, opacity: 0.06, count: 43, angle: 0, tint: [0.45, 0.45, 0.45] },  // count = tiles (2 logo rows each) around the full 360°, whole number
   fog:  { color: 0xe1e1e1, density: 0.018 },    // midpoint of the gradient so the floor edge blends in
   ambient: 0.1, key: 1.5, fill: 0.12, rim: 0.1, top: 0.1, side: 0.12, hemi: 0.12,
   floor: { roughness: 0.25, normalScale: 1.1, tiling: 2, tilingRough: 3.5, bevel: 0.01 },  // bevel in m; 0 = old sharp box
@@ -272,7 +273,8 @@ export default function Viewport({ config, floorSize, sceneItems, onSceneItemsCh
         aspect: { value:window.innerWidth / window.innerHeight },
         pat:    { value:null },
         patOp:  { value:0 },
-        patScale:{ value:S.bgPattern.scale },
+        patScale:{ value:S.bgPattern.count },
+        tanHalf:{ value:Math.tan(Math.PI / 8) },
         patRot: { value:0 },
         patTint:{ value:new THREE.Vector3(...S.bgPattern.tint) },
       },
@@ -281,7 +283,7 @@ export default function Viewport({ config, floorSize, sceneItems, onSceneItemsCh
       // behind the booth (slightly above center) and a subtle corner vignette.
       fragmentShader:`
         uniform vec3 t, b; uniform float aspect; varying vec2 v;
-        uniform sampler2D pat; uniform float patOp, patScale, patRot; uniform vec3 patTint;
+        uniform sampler2D pat; uniform float patOp, patScale, patRot, tanHalf; uniform vec3 patTint;
         void main(){
           vec3 col = mix(b, t, smoothstep(0.0, 0.85, v.y));
           vec2 p = (v - vec2(0.5, 0.58)) * vec2(aspect, 1.0);
@@ -289,23 +291,29 @@ export default function Viewport({ config, floorSize, sceneItems, onSceneItemsCh
           vec2 q = (v - 0.5) * vec2(aspect, 1.0);
           col *= 1.0 - 0.07 * smoothstep(0.45, 1.15, length(q));
           if (patOp > 0.0) {
+            // view ray -> longitude / latitude on the sphere (angular tiles, so logos keep their shape)
+            vec3 d = normalize(vec3(q.x * 2.0 * tanHalf, q.y * 2.0 * tanHalf, -1.0));
+            float lon = atan(d.x, -d.z) / 6.2831853, lat = asin(clamp(d.y, -1.0, 1.0)) / 6.2831853;
             float c = cos(patRot), s = sin(patRot);
-            vec2 r = vec2(c * q.x - s * q.y, s * q.x + c * q.y);
-            float a = texture2D(pat, r * patScale * 0.5 + 0.5).a;
+            vec2 g = vec2(lon, lat) * patScale;
+            vec2 u = vec2(c * g.x - s * g.y, s * g.x + c * g.y);
+            float a = texture2D(pat, u).a;
             col = mix(col, patTint, a * patOp);
           }
           gl_FragColor = vec4(col, 1.0);
         }`,
       depthWrite:false, depthTest:false,
     });
-    bgScene.add(new THREE.Mesh(new THREE.PlaneGeometry(2,2), bgMat));
+    const bgMesh = new THREE.Mesh(new THREE.PlaneGeometry(2,2), bgMat);
+    bgMesh.frustumCulled = false;
+    bgScene.add(bgMesh);
 
     // Backdrop logo pattern: one 512x512 tile (2 rows, 2nd row half-offset), built once
     const applyBgPattern = (o = {}) => {
       Object.assign(S.bgPattern, o);
       const P = S.bgPattern, u = bgMat.uniforms;
       u.patOp.value = P.enabled ? P.opacity : 0;
-      u.patScale.value = P.scale;
+      u.patScale.value = P.count;
       u.patRot.value = P.angle * Math.PI / 180;
       u.patTint.value.set(...P.tint);
       wake();
@@ -326,7 +334,7 @@ export default function Viewport({ config, floorSize, sceneItems, onSceneItemsCh
         tex.colorSpace = THREE.NoColorSpace;
         bgMat.uniforms.pat.value = tex;
         const qp = new URLSearchParams(location.search).get('bgp');      // ?bgp=opacity,scale,angle,r,g,b (for previews)
-        if (qp) { const [op, sc, an, r, g, b] = qp.split(',').map(Number); applyBgPattern({ opacity: op, scale: sc, angle: an, ...(Number.isFinite(r) ? { tint: [r, g, b] } : {}) }); }
+        if (qp) { const [op, sc, an, r, g, b] = qp.split(',').map(Number); applyBgPattern({ opacity: op, count: sc, angle: an, ...(Number.isFinite(r) ? { tint: [r, g, b] } : {}) }); }
         else applyBgPattern();
       };
       img.src = `${import.meta.env.BASE_URL}backdrop-logo.png`;
