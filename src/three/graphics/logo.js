@@ -10,7 +10,8 @@ const IN = 0.0254;
 export const LOGO_SCREEN = 0.1;                          // logo width as a share of the viewport height: the same size on screen at any zoom, on any graphic
 export const LOGO_EDITOR_PX = 56;                        // its width in the editor's unrolled view, in CSS px
 const LOGO_MARGIN = 0.2;                                 // gap to the right and bottom edges of the face, as a share of the logo's width
-const LOGO_MAX_H_SHARE = 0.3;                            // never taller than this share of the face
+const LOGO_MAX_H_SHARE = 0.6;                            // never taller than this share of the face
+const LOGO_FLOOR = 12 * IN;                               // the shared logo width never goes below 12" (a face that cannot hold it shrinks its own logo)
 const LOGO_PAD = 0.25;                                   // black plate around the logo, as a share of the logo's height
 export const LOGO_RADIUS = 0.3;                          // plate corner radius, as a share of the plate's height
 export const LOGO_ASPECT = 821 / 314;                    // width / height of the artwork
@@ -60,29 +61,34 @@ export function logoKey(set, geo) {
  * x0..y1 is the black plate; lx0..ly1 the (white) logo on it.
  */
 export function logoRect(geo, s0, w) {
-  const fh = geo.top - geo.bot, k = 1 + (2 * LOGO_PAD) / LOGO_ASPECT + 2 * LOGO_MARGIN;   // plate + margins, per metre of logo
-  w = Math.min(w, geo.w / k, (fh * LOGO_MAX_H_SHARE) / (1 + 2 * LOGO_PAD) * LOGO_ASPECT);
+  w = Math.min(w, fits(geo));
   if (!(w > 0.01)) return null;
   const h = w / LOGO_ASPECT, pad = h * LOGO_PAD, m = w * LOGO_MARGIN, x1 = s0 + geo.w - m, y0 = geo.bot + m;
   const x0 = x1 - w - 2 * pad, y1 = y0 + h + 2 * pad;
   return { x0, x1, y0, y1, lx0: x0 + pad, lx1: x1 - pad, ly0: y0 + pad, ly1: y1 - pad };
 }
 
-const _a = new THREE.Vector3();
+/** Widest logo (metres) a face can hold. */
+const fits = (geo) => {
+  const fh = geo.top - geo.bot, k = 1 + (2 * LOGO_PAD) / LOGO_ASPECT + 2 * LOGO_MARGIN;
+  return Math.min(geo.w / k, (fh * LOGO_MAX_H_SHARE) / (1 + 2 * LOGO_PAD) * LOGO_ASPECT);
+};
+
 /**
- * Size every graphic's logo for the camera, so it looks the same size on screen whatever the zoom or the size of the
- * booth. Called every frame; `mats(key)` gives the fabric materials of a face, `matU` their uniforms.
+ * Size every graphic's logo for the camera. They all get the SAME real-world size (so they look alike on every panel,
+ * only perspective makes the nearer ones bigger), and that size follows the zoom: it is LOGO_SCREEN of the viewport
+ * height at the distance of the point the camera looks at, so it also looks the same whatever the size of the booth.
+ * It is capped by the smallest face that carries a logo (never below LOGO_FLOOR), so no logo is cut off.
+ * Called every frame; `mats(key)` gives the fabric materials of a face, `matU` their uniforms.
  */
-export function placeLogos(graph, camera, mats, matU) {
+export function placeLogos(graph, camera, target, mats, matU) {
   if (!graph) return;
   const perM = 2 * Math.tan(THREE.MathUtils.degToRad(camera.fov) / 2) / (camera.zoom || 1);   // viewport height per metre of distance
+  let w = camera.position.distanceTo(target) * perM * LOGO_SCREEN;
+  for (const set of graph.sets) { const geo = set.logoKey && graph.geo.get(set.logoKey); if (geo) w = Math.min(w, fits(geo)); }
+  w = Math.max(w, LOGO_FLOOR);
   for (const set of graph.sets) {
-    const lk = set.logoKey, geo = lk && graph.geo.get(lk);
-    let lr = null;
-    if (geo) {
-      _a.copy(geo.R); if (!geo.down) _a.y = geo.bot + Math.min(0.4, (geo.top - geo.bot) / 2);
-      lr = logoRect(geo, set.s0.get(lk), camera.position.distanceTo(_a) * perM * LOGO_SCREEN);
-    }
+    const lk = set.logoKey, geo = lk && graph.geo.get(lk), lr = geo ? logoRect(geo, set.s0.get(lk), w) : null;
     for (const key of set.keys) for (const mat of mats(key)) {
       const u = matU.get(mat); if (!u) continue;
       if (!lr) { u.uLogoOn.value = 0; continue; }

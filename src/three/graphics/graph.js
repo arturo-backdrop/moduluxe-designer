@@ -78,10 +78,10 @@ export function applyGraph(itemGroup, items, graph) {
   }
 }
 /** Size the graphics' logos for the camera (every frame): the same size on screen whatever the zoom. */
-export function placeLogosFor(itemGroup, graph, camera) {
+export function placeLogosFor(itemGroup, graph, camera, target) {
   if (!graph) return;
   const byUid = new Map(itemGroup.children.map((c) => [c.userData.uid, c]));
-  placeLogos(graph, camera, (key) => { const { uid, face } = splitKey(key); return byUid.get(uid)?.userData.gfxFaces?.[face]?.mats || []; }, matU);
+  placeLogos(graph, camera, target, (key) => { const { uid, face } = splitKey(key); return byUid.get(uid)?.userData.gfxFaces?.[face]?.mats || []; }, matU);
 }
 /** A lit fabric (a lightbox) glows on each side with the colour of that side's images (their average), or with its own colour where a side has none. */
 export function setGlowTint(container, colors) {

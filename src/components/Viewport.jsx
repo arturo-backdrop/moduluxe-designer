@@ -1804,7 +1804,7 @@ export default function Viewport({ config, floorSize, sceneItems, onSceneItemsCh
         if (gfxEditRef.current) gfxRebuildBadges();
         gfxSubs.forEach(fn => fn(gfxGraph));
       }
-      placeLogosFor(itemGroup, gfxGraph, camera);   // the backdrop.com logo keeps one size on screen
+      placeLogosFor(itemGroup, gfxGraph, camera, controls.target);   // the backdrop.com logo keeps one size on screen
       if (tickGraphics(itemGroup, now)) wake(100);   // keep drawing while a sweep plays
       const editGeo = gfxEditRef.current && gfxGraph ? gfxGraph.geo.get(gfxEditRef.current.key) : null;
       controls.maxPolarAngle = editGeo && editGeo.down ? 2.4 : Math.PI / 2 - 0.03;   // under a canopy the camera has to look up at it
