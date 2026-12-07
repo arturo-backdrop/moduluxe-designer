@@ -547,6 +547,7 @@ export default function Viewport({ config, floorSize, sceneItems, onSceneItemsCh
     let dragArmed    = false;
     let dragStartX   = 0, dragStartY = 0;
     let dragOffsets  = {};     // uid -> {dx, dz}
+    let shiftClick   = null;   // Shift+click in progress: { toggleOff } — adds/removes the clicked group from the selection
 
     // Get all uids in the same group as uid (or just [uid] if no group)
     function getGroupUids(uid) {
@@ -1043,7 +1044,8 @@ export default function Viewport({ config, floorSize, sceneItems, onSceneItemsCh
 
       const c = getHitContainer(e.clientX, e.clientY);
       if (!c) {
-        // Deselect
+        // Deselect (Shift+click on empty floor keeps the selection)
+        if (e.shiftKey) return;
         setGroupOutline(selectedUids, false);
         selectedUid = null; selectedUids = [];
         if(engRef.current) engRef.current.selectedUidRef.current = null;
@@ -1055,17 +1057,29 @@ export default function Viewport({ config, floorSize, sceneItems, onSceneItemsCh
       dragStartX  = e.clientX; dragStartY = e.clientY;
       controls.enabled = false;
       onRadialMenuRef.current?.(null);
-      // Clear previous selection if dragging a different object
       const draggingGroupUids = getGroupUids(draggingUid);
-      if (selectedUids.some(uid => !draggingGroupUids.includes(uid))) {
+      shiftClick = null;
+      if (e.shiftKey) {
+        // Multi-select: add the clicked group to the selection (a plain click without drag on an already-selected one removes it)
+        const already = draggingGroupUids.every(u => selectedUids.includes(u));
+        shiftClick = { toggleOff: already };
+        if (!already) {
+          const srcUid = getSourceUid(draggingUid);
+          selectedUids = [...new Set([...selectedUids, ...draggingGroupUids])];
+          if (!selectedUid) selectedUid = srcUid;
+          if (engRef.current) engRef.current.selectedUidRef.current = selectedUid;
+          setGroupOutline(selectedUids, true);
+        }
+      } else if (!draggingGroupUids.some(uid => selectedUids.includes(uid))) {
+        // Plain press on something outside the selection: replace the selection
         setGroupOutline(selectedUids, false);
         selectedUid = null; selectedUids = [];
         if (engRef.current) engRef.current.selectedUidRef.current = null;
       }
       restoreOOBMaterials(); // clear array OOB red and reset outOfBounds flags
-      // Pre-compute drag offsets for the whole group — always recalculate fresh
+      // Pre-compute drag offsets for the whole group (and any multi-selection it belongs to) — always recalculate fresh
       const pt   = groundPt(e.clientX, e.clientY);
-      const uids = getGroupUids(draggingUid);
+      const uids = [...new Set([...draggingGroupUids, ...(selectedUids.some(u => draggingGroupUids.includes(u)) ? selectedUids : [])])];
       dragOffsets = {};
       uids.forEach(uid => {
         const obj = itemGroup.children.find(x => x.userData.uid === uid);
@@ -1411,7 +1425,26 @@ export default function Viewport({ config, floorSize, sceneItems, onSceneItemsCh
         const clickedGroupUids = getGroupUids(draggingUid);
         const sourceUid = getSourceUid(draggingUid);
 
-        if (selectedUid === sourceUid) {
+        if (shiftClick) {
+          // Shift+click: toggle this group in/out of the multi-selection
+          if (shiftClick.toggleOff) {
+            setGroupOutline(clickedGroupUids, false);
+            selectedUids = selectedUids.filter(u => !clickedGroupUids.includes(u));
+            if (!selectedUids.includes(selectedUid)) selectedUid = selectedUids.length ? getSourceUid(selectedUids[0]) : null;
+          }
+          if (engRef.current) engRef.current.selectedUidRef.current = selectedUid;
+          onRadialMenuRef.current?.(null);
+          if (selectedUid) onSelectRef.current?.(selectedUid);
+        } else if (selectedUids.length > clickedGroupUids.length && clickedGroupUids.every(u => selectedUids.includes(u))) {
+          // Plain click on a member of a multi-selection: collapse to just that one
+          setGroupOutline(selectedUids, false);
+          selectedUid  = sourceUid;
+          selectedUids = clickedGroupUids;
+          if(engRef.current) engRef.current.selectedUidRef.current = sourceUid;
+          setGroupOutline(selectedUids, true);
+          onRadialMenuRef.current?.(null);
+          onSelectRef.current?.(sourceUid);
+        } else if (selectedUid === sourceUid) {
           // Deselect
           setGroupOutline(selectedUids, false);
           selectedUid = null; selectedUids = [];
@@ -1475,9 +1508,12 @@ export default function Viewport({ config, floorSize, sceneItems, onSceneItemsCh
         }
 
         const sourceUid = getSourceUid(draggingUid);
-        selectedUid  = sourceUid;
-        selectedUids = getGroupUids(draggingUid);
-        if(engRef.current) engRef.current.selectedUidRef.current = sourceUid;
+        const multiDrag = selectedUids.length > getGroupUids(draggingUid).length && selectedUids.includes(draggingUid);
+        if (!multiDrag) {
+          selectedUid  = sourceUid;
+          selectedUids = getGroupUids(draggingUid);
+        }
+        if(engRef.current) engRef.current.selectedUidRef.current = selectedUid;
         setGroupOutline(selectedUids, true);
 
         const next = itemsRef.current.map(i => {
@@ -1517,7 +1553,7 @@ export default function Viewport({ config, floorSize, sceneItems, onSceneItemsCh
         window.dispatchEvent(new CustomEvent('viewport:hovermove', { detail: { x: e.clientX, y: e.clientY } }));
       }
       }
-      draggingUid = null; dragArmed = false; dragOffsets = {};
+      draggingUid = null; dragArmed = false; dragOffsets = {}; shiftClick = null;
     };
 
     function clearDrawGhosts() {
