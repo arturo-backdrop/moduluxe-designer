@@ -36,7 +36,7 @@ const S = {
   // camera) but mapped on a sphere seen from the inside, so it curves slightly at the edges. Static texture sampled in the background shader: no
   // per-frame cost. It is also in screenshots / AI render captures.
   // Tweak live from the console: __bgPattern({ opacity: .06, count: 43, angle: 0, tint: [.45,.45,.45] })
-  bgPattern: { enabled: true, opacity: 0.075, count: 60, angle: 0, tint: [0.45, 0.45, 0.45] },  // count = tiles (2 logo rows each) around the full 360°, whole number
+  bgPattern: { enabled: true, opacity: 0.10, count: 60, angle: 0, tint: [0.45, 0.45, 0.45] },  // count = tiles (2 logo rows each) around the full 360°, whole number
   fog:  { color: 0xe1e1e1, density: 0.018 },    // midpoint of the gradient so the floor edge blends in
   ambient: 0.1, key: 1.5, fill: 0.12, rim: 0.1, top: 0.1, side: 0.12, hemi: 0.12,
   floor: { roughness: 0.25, normalScale: 1.1, tiling: 2, tilingRough: 3.5, bevel: 0.01 },  // bevel in m; 0 = old sharp box
