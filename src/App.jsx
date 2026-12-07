@@ -212,15 +212,24 @@ function AppMain() {
   // Sessions: a refresh keeps this tab's design silently; a NEW tab offers the recent designs.
   const [resumeList, setResumeList] = useState(null);
   const [sessionTick, setSessionTick] = useState(0);
+  const resetHistory = useCallback((items) => {
+    const base = Array.isArray(items) ? items : [];
+    historyRef.current = [base];
+    historyIdxRef.current = 0;
+    setHistory([base]);
+    setHistoryIdx(0);
+  }, []);
+
   const applySaved = useCallback((saved) => {
     if (!saved) return;
     setProjectName(saved.projectName || DEFAULT_STATE.projectName);
     setFloorSize(saved.floorSize     || null);
     setActivePreset(saved.activePreset || null);
     setSceneItems(saved.sceneItems   || []);
+    resetHistory(saved.sceneItems || []);
     setGfxLibrary(saved.gfxLibrary   || []);
     if (saved.floorSize) setOnboardingDone(true);
-  }, []);
+  }, [resetHistory]);
   useEffect(() => {
     if (getActiveId()) { applySaved(loadSavedProject()); return; }   // refresh (or first visit in this tab)
     const recents = getRecents();
@@ -248,18 +257,17 @@ function AppMain() {
   const canUndo = historyIdx > 0;
   const canRedo = historyIdx < history.length - 1;
 
+  // History is kept synchronously in refs (state only mirrors it for the Undo/Redo buttons), so a fast
+  // push -> undo never reads a stale index, and the baseline is always the design as it was loaded.
   const pushHistory = useCallback((items) => {
-    const idx = historyIdxRef.current;
-    setHistory(prev => {
-      const next = [...prev.slice(0, idx + 1), items].slice(-50);
-      historyRef.current = next;
-      return next;
-    });
-    setHistoryIdx(prev => {
-      const next = Math.min(prev + 1, 49);
-      historyIdxRef.current = next;
-      return next;
-    });
+    if (!Array.isArray(items)) return;
+    const hist = historyRef.current, idx = historyIdxRef.current;
+    if (hist[idx] === items) return;                       // same snapshot (React may run an updater twice)
+    const next = [...hist.slice(0, idx + 1), items].slice(-50);
+    historyRef.current = next;
+    historyIdxRef.current = next.length - 1;
+    setHistory(next);
+    setHistoryIdx(next.length - 1);
   }, []);
 
   // Helper: set scene items and push to history
@@ -313,7 +321,7 @@ function AppMain() {
   const undo = useCallback(() => {
     const idx = historyIdxRef.current;
     const hist = historyRef.current;
-    if (idx <= 0 || !hist[idx - 1]) return;
+    if (idx <= 0 || !Array.isArray(hist[idx - 1])) return;
     const newIdx = idx - 1;
     const snapshot = hist[newIdx];
     historyIdxRef.current = newIdx;
@@ -326,7 +334,7 @@ function AppMain() {
   const redo = useCallback(() => {
     const idx = historyIdxRef.current;
     const hist = historyRef.current;
-    if (idx >= hist.length - 1 || !hist[idx + 1]) return;
+    if (idx >= hist.length - 1 || !Array.isArray(hist[idx + 1])) return;
     const newIdx = idx + 1;
     const snapshot = hist[newIdx];
     historyIdxRef.current = newIdx;
@@ -357,13 +365,12 @@ function AppMain() {
     setFloorSize(null);
     setActivePreset(null);
     setSceneItems([]);
-    setHistory([[]]); 
-    setHistoryIdx(0);
+    resetHistory([]);
     setMode('place');
     setActiveTool('select');
     setRadialMenu(null);
     setOnboardingDone(false);
-  }, [sceneItems]);
+  }, [sceneItems, resetHistory]);
 
   // Onboarding: load floor + preset items
   const handleOnboardingComplete = useCallback(({ floorSize, preset }) => {
@@ -648,7 +655,7 @@ function AppMain() {
                 onSelectKey={gfxSelectKey}
                 onRemovePanel={gfxBadge}
                 onChange={(updater) => setSceneItems(updater)}
-                onCommit={() => pushHistory(sceneItemsRef.current)}
+                onCommit={() => setSceneItems(prev => { pushHistory(prev); return prev; })}
                 onApply={(updater) => setAndPush(updater)}
                 onDone={closeGraphic}
                 library={gfxLibrary}
