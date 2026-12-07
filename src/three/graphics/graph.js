@@ -4,7 +4,6 @@ import { faceGeo } from './faces.js';
 import { components, layout } from './layout.js';
 import { getImage, glowColorOf } from './store.js';
 import { matU, blankTex } from './shader.js';
-import { logoKey } from './logo.js';
 
 /**
  * Faces in the scene, and the sets of faces that share a graphic.
@@ -36,7 +35,6 @@ export function buildGraph(itemGroup, items) {
     components(keys, geo).forEach((group, part) => {
       const L = layout(group, geo), first = splitKey(group[0]), g = itemByUid.get(first.uid).gfx[first.face];
       const set = { id, part, keys: L.chain, s0: L.s0, par: L.par, stripW: L.stripW, top: L.top, bot: L.bot, h: L.h, g };
-      set.logoKey = logoKey(set, geo);                                              // the face with the backdrop.com logo
       sets.push(set); L.chain.forEach((k) => setOfKey.set(k, set));
     });
   }

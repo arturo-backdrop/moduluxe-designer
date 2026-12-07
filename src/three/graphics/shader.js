@@ -20,12 +20,7 @@ uniform sampler2D uGfx;
 uniform float uHas, uOpacity, uReveal, uStripW, uS0, uHalfW, uMid;
 uniform vec2 uCenter, uSize;
 uniform vec3 uN, uAxis, uCenterP, uUp;
-uniform float uVOff, uRot, uGlow;
-// the graphic's uv at a point of the strip
-vec2 gfxUv(vec2 p) {
-  vec2 dm = p - uCenter; float rc = cos(uRot), rs = sin(uRot);
-  return vec2(dm.x * rc - dm.y * rs, dm.x * rs + dm.y * rc) / uSize + 0.5;
-}`;
+uniform float uVOff, uRot, uGlow;`;
 
 const FRAGMENT_BODY = `vec3 gfxCol = vec3(0.0); float gfxA = 0.0;
 {
@@ -36,8 +31,9 @@ const FRAGMENT_BODY = `vec3 gfxCol = vec3(0.0); float gfxA = 0.0;
   float isCap = step(0.7, abs(dot(gn, uAxis))) * step(0.0, dot(vGfxPos, uN) - uMid);
   onFace = max(onFace, isCap);
   float sx = uS0 + uHalfW + mix(along, clamp(along, -uHalfW + 0.0005, uHalfW - 0.0005), isCap);
-  vec2 sp = vec2(sx, dot(vGfxPos, uUp) + uVOff);                                   // world height on walls, world position along the face's up on a canopy
-  vec2 tUv = gfxUv(sp);                                                             // the image is turned clockwise by uRot: sampled turned back
+  vec2 dm = vec2(sx, dot(vGfxPos, uUp) + uVOff) - uCenter;                         // world height on walls, world position along the face's up on a canopy
+  float rc = cos(uRot), rs = sin(uRot);                                             // the image is turned clockwise by uRot: sample it turned back
+  vec2 tUv = vec2(dm.x * rc - dm.y * rs, dm.x * rs + dm.y * rc) / uSize + 0.5;
   vec2 ins = step(vec2(0.0), tUv) * step(tUv, vec2(1.0));
   float wv = sx / uStripW;
   float k = clamp((uReveal * 1.3 - wv) / 0.3, 0.0, 1.0);
@@ -72,7 +68,7 @@ export function patchMaterial(mat, meshToCont) {
     uMeshToCont: { value: meshToCont },
   };
   matU.set(mat, u);
-  mat.customProgramCacheKey = () => 'moduluxe-panel-gfx19';
+  mat.customProgramCacheKey = () => 'moduluxe-panel-gfx15';
   mat.onBeforeCompile = (sh) => {
     Object.assign(sh.uniforms, u);
     sh.vertexShader = sh.vertexShader
