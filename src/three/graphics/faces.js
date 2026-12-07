@@ -236,6 +236,10 @@ function collectFaces(container, meshes, { sided, zFront, zBack, only, horizonta
     }
   };
 
+  // Pieces of fabric too narrow to be a face (the end of a door leaf, a 4 cm return at a closet's doorway): left alone they keep the plain
+  // fabric colour, a white stripe beside the graphic. They become caps of the nearest front/back face, which continues its edge over them.
+  const caps = [];
+  const cap = (m, mat, mc, box) => { if (!matU.has(mat)) patchMaterial(mat, mc.clone()); caps.push({ mat, z: (box.min.z + box.max.z) / 2 }); };
   const isBackPanel = (m) => { for (let o = m; o && o !== container; o = o.parent) if (/back_panel/i.test(o.name)) return true; return false; };
   for (const m of meshes) {
     m.geometry.computeBoundingBox();
@@ -265,20 +269,32 @@ function collectFaces(container, meshes, { sided, zFront, zBack, only, horizonta
         if (parts.length) continue;                                                                               // (a mesh with no table in it is a flat panel: handled below)
       }
       const carved = m.userData.gfxFace;
-      if (carved) { if (!isSliver(carved, box)) put(carved, m, mat, mc, box); continue; }                         // carved out of a shell earlier
+      if (carved) { if (!isSliver(carved, box)) put(carved, m, mat, mc, box); else cap(m, mat, mc, box); continue; }                         // carved out of a shell earlier
       if (!only && box.max.z - box.min.z <= MAX_SLAB) { put((box.min.z + box.max.z) / 2 >= 0 ? 'front' : 'back', m, mat, mc, box); continue; }   // flat panel
       if (!sided) continue;                                                                                      // a deep box (counter): not a panel face
       if (!only && box.max.x - box.min.x <= MAX_SLAB) {                                                          // a flat side wall
         if (box.max.z - box.min.z >= MIN_FACE) put(slotFor((box.min.x + box.max.x) / 2 >= center.x ? 'right' : 'left', box), m, mat, mc, box);
+        else cap(m, mat, mc, box);
         continue;
       }
       if (Array.isArray(m.material)) continue;
       for (const sm of splitShell(m, container, mc, center, only)) {                                                   // a deep shell: carve its outer faces
         sm.geometry.computeBoundingBox();
         const smc = toCont(sm, container), sb = sm.geometry.boundingBox.clone().applyMatrix4(smc);
-        if (!isSliver(sm.userData.gfxFace, sb)) put(sm.userData.gfxFace, sm, sm.material, smc, sb);
+        if (!isSliver(sm.userData.gfxFace, sb)) put(sm.userData.gfxFace, sm, sm.material, smc, sb); else cap(sm, sm.material, smc, sb);
       }
     }
+  }
+  for (const [id, F] of Object.entries(faces)) {                                                                  // a side face narrower than MIN_FACE is dropped by the graph: cap it too
+    if (!isSide(id) || !F.mats.length || F.hi - F.lo >= MIN_FACE) continue;
+    F.mats.forEach((mat, i) => caps.push({ mat, z: F.zc }));
+    faces[id] = emptyFace();
+  }
+  const near = ['front', 'back'].filter((f) => faces[f].mats.length);
+  for (const c of caps) {
+    if (!near.length) break;
+    const f = near.reduce((a, b) => (Math.abs(faces[a].zc - c.z) <= Math.abs(faces[b].zc - c.z) ? a : b));
+    faces[f].mats.push(c.mat);                                                                                    // joins the face's uniforms; no matCenter: the whole piece counts as thickness
   }
   return faces;
 }
