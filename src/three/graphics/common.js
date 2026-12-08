@@ -34,7 +34,10 @@ export const splitKey = (key) => { const i = key.lastIndexOf('|'); return { uid:
 export const newId = (prefix) => `${prefix}_${Date.now().toString(36)}${Math.random().toString(36).slice(2, 6)}`;
 
 // ── which models can carry graphics ──────────────────────
-export const SIDED = /^(storage_|header_(full|half|double)_panels)/;   // side walls and a deep shell (closets, 4-face headers) can carry graphics too
+/** The Corner Pole: a ~4 cm square post that fills the gap where two panels meet at an angle. All four of its sides carry graphics (each only ~4 cm wide). */
+export const POLE = /^corner_pole/;
+export const isPole = (modelId) => POLE.test(modelId || '');
+export const SIDED = /^(storage_|header_(full|half|double)_panels|corner_pole)/;   // side walls and a deep shell (closets, 4-face headers) can carry graphics too
 export const NOSNAP = /^header_/;                                      // flat models without snap_LM/RM: the ends of the fabric stand in for them
 // Counters: the snaps sit on the ends of the top slab, which overhangs the body by ~11 cm, so the fabric is not snap to snap.
 // Their faces start and end where the fabric does (the Counter Connector fills the gap between two bodies, the Corner's
