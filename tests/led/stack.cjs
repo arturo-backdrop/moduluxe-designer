@@ -1,0 +1,34 @@
+const fs=require('fs'),{spawn}=require('child_process'),{chromium}=require('playwright');
+const REPO='/home/user/arturo-backdrop/moduluxe-designer', LIB=process.env.LIB||'/home/user/backdrop-3d-library/models/';
+const PORT=4183, OUT=process.argv[2]||'/home/user/demo/out_stack'; fs.mkdirSync(OUT,{recursive:true});
+(async()=>{
+ const srv=spawn('npx',['vite','preview','--port',PORT,'--strictPort'],{cwd:REPO,stdio:'ignore'}); await new Promise(r=>setTimeout(r,3500));
+ const b=await chromium.launch({args:['--use-gl=swiftshader','--enable-unsafe-swiftshader','--ignore-gpu-blocklist']});
+ const page=await b.newPage({viewport:{width:1440,height:860}});
+ page.on('pageerror',e=>console.log('[pageerror]',e.message.slice(0,300)));
+ await page.route(/\.glb(\?.*)?$/,r=>{const n=decodeURIComponent(r.request().url().split('?')[0].split('/').pop());const f=[LIB+'backdrops/Moduluxe/'+n,LIB+'backdrops/FireFlies/'+n].find(q=>fs.existsSync(q));f?r.fulfill({status:200,contentType:'model/gltf-binary',headers:{'access-control-allow-origin':'*'},body:fs.readFileSync(f)}):r.continue()});
+ await page.route(/manifest-client\.json/,r=>r.fulfill({status:200,contentType:'application/json',headers:{'access-control-allow-origin':'*'},body:fs.readFileSync(LIB+'manifest-client.json')}));
+ await page.goto(`http://localhost:${PORT}/moduluxe-designer/?q=0&test=1`,{waitUntil:'networkidle',timeout:60000}).catch(()=>{});
+ await page.click('text=Start From Scratch'); await page.waitForTimeout(500); await page.click('text=20×10 ft'); await page.click('text=Start my design');
+ await page.waitForFunction(()=>window.__moduluxe&&window.__moduluxe.eng(),null,{timeout:60000}); await page.waitForTimeout(1500);
+ const mk=(uid,x)=>({uid,kind:'model',x,z:0,rotY:0,color:'#ffffff',parentUid:null,localOffset:null,pivotX:x,pivotZ:0,groupIds:[],modelId:uid==='A'?'full_panel':'single_led_panel',socketStates:{},toggleStates:{},catalogId:uid==='A'?'full_panel':'single_led_panel'});
+ await page.evaluate((its)=>window.__moduluxe.setItems(its),['A','B','C','D','E'].map((u,i)=>mk(u,-1.6+i*0.7)).map((o,i)=>({...o,z:0})));
+ await page.waitForTimeout(4000);
+ await page.evaluate(()=>{const {camera,controls}=window.__moduluxe.eng().internals();camera.position.set(0,1.0,3.6);controls.target.set(0,0.4,0);controls.update();});
+ await page.waitForTimeout(800);
+ const pos=async()=>page.evaluate(()=>window.__moduluxe.eng().itemGroup.children.filter(c=>/^[A-E]$/.test(c.userData.uid||'')).map(c=>c.userData.uid+'('+c.position.x.toFixed(3)+','+c.position.y.toFixed(3)+','+c.position.z.toFixed(3)+')').join(' '));
+ console.log('start',await pos());
+ async function drag(uid,tx,tz){
+   const pts=await page.evaluate(({uid,tx,tz})=>{const {camera,THREE}=window.__moduluxe.eng().internals();const it=window.__moduluxe.eng().itemGroup.children.find(c=>c.userData.uid===uid);const cv=document.querySelector('canvas[data-design-canvas]').getBoundingClientRect();
+     const scr=(v)=>{const p=v.clone().project(camera);return [(p.x+1)/2*cv.width+cv.left,(-p.y+1)/2*cv.height+cv.top];};
+     const floorHit=(sx,sy)=>{const nx=(sx-cv.left)/cv.width*2-1,ny=-((sy-cv.top)/cv.height*2-1);const o=new THREE.Vector3(nx,ny,0.5).unproject(camera);const d=o.sub(camera.position).normalize();const t=-camera.position.y/d.y;return camera.position.clone().addScaledVector(d,t);};
+     const start=scr(new THREE.Vector3(it.position.x,it.position.y+0.24,it.position.z+0.03));const H0=floorHit(...start);
+     const wantHit=new THREE.Vector3(tx-it.position.x+H0.x,0,tz-it.position.z+H0.z);const end=scr(wantHit);return {start,end};},{uid,tx,tz});
+   await page.mouse.move(...pts.start); await page.mouse.down(); await page.mouse.move((pts.start[0]+pts.end[0])/2,(pts.start[1]+pts.end[1])/2,{steps:4}); await page.mouse.move(...pts.end,{steps:6}); await page.waitForTimeout(150); await page.mouse.up(); await page.waitForTimeout(500);
+ }
+ await drag('B',-1.6,0.0); console.log('LED B onto Full Panel A ->',await pos());
+ await drag('C',-1.6+0.485+0.04,0); console.log('LED C beside the panel ->',await pos());
+ await page.screenshot({path:OUT+'/s.png'});
+ const png=await page.evaluate(()=>window.__moduluxe.eng().captureFrame({scale:1.2})); fs.writeFileSync(OUT+'/cap.png',Buffer.from(png.split(',')[1],'base64'));
+ await b.close(); srv.kill();
+})();

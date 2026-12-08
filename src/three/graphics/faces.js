@@ -393,5 +393,8 @@ export function faceGeo(container, faceId) {
   const hasFabric = F.meshes.some((m) => { for (let o = m; o; o = o.parent) if (o.visible === false) return false; return true; });
   // with no fabric on this side: can the user switch it on (back panel toggle), or does the model simply not have it (door leaf)?
   const canTurnOn = direction === 'back' && (container.userData.toggleMeshes || []).some((t) => /back_panel/i.test(t.name));
-  return { L, R, r: turn(FACE_DEF[direction].r), n: turn(FACE_DEF[direction].n), w, top, bot, hasFabric, canTurnOn, down: direction === 'down', u: upW, vOff: direction === 'down' ? vOff : 0 };
+  // an item raised off the floor (a stacked LED panel) sits that much higher: heights and the image's origin follow it
+  const lift = direction === 'down' ? 0 : container.position.y;
+  if (lift) { L.y += lift; R.y += lift; top += lift; bot += lift; }
+  return { L, R, r: turn(FACE_DEF[direction].r), n: turn(FACE_DEF[direction].n), w, top, bot, hasFabric, canTurnOn, down: direction === 'down', u: upW, vOff: direction === 'down' ? vOff : lift };
 }

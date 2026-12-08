@@ -299,7 +299,7 @@ async function buildScene(json, bin) {
         if (!result) return;
         const { pos: wPos, quat: wQuat } = result;
         if (nd.name && nd.name.startsWith('snap_')) {
-          snapPoints.push({ name: nd.name, x: wPos.x, z: wPos.z });
+          snapPoints.push({ name: nd.name, x: wPos.x, y: wPos.y, z: wPos.z });   // y only matters for the LED panels, which stack
         }
         if (nd.name && nd.name.startsWith('emissive_glow')) {
           emissiveGlowPoints.push({ x: wPos.x, y: wPos.y, z: wPos.z });

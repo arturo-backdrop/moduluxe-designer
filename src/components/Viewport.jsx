@@ -162,6 +162,26 @@ const HALO_FRAG = `uniform vec3 uColor; uniform float uOpacity, uSpread; uniform
   float a=uOpacity*exp(-sd/uSpread); vec2 e=abs(vUv-0.5)*2.0; a*=1.0-smoothstep(0.7,1.0,max(e.x,e.y));
   gl_FragColor=vec4(pow(uColor,vec3(1.0/2.2)),a); }`;
 
+// ── LED panels stack ─────────────────────────────────────
+// Only the LED panels snap in height: they slide on the floor like everything else, and near another LED they join it, sideways (LM-RM) at that LED's
+// height or stacked (BM-TM) on top of it (or under it). Every other model keeps snapping on the floor only.
+const STACKABLE = /led_panel$/;
+const isStackable = (o) => STACKABLE.test(o?.userData?.modelId || '');
+const snapKind = (n) => (n || '').replace(/^snap_/, '').replace(/\.\d+$/, '').slice(0, 2).toUpperCase();   // LM RM TM BM
+/** May this snap point of the dragged object join that snap point of the static one? (LED with LED: LM-RM or BM-TM. LED with another model: sideways, or its bottom on that model's top. Other models: as before.) */
+function pairOK(dObj, dName, sObj, sName) {
+  const ds = isStackable(dObj), ss = isStackable(sObj);
+  if (!ds && !ss) return true;
+  const a = snapKind(dName), b = snapKind(sName);
+  if (ds && ss) return (a === 'LM' && b === 'RM') || (a === 'RM' && b === 'LM') || (a === 'TM' && b === 'BM') || (a === 'BM' && b === 'TM');
+  if (ds && a === 'BM' && b === 'TM') return true;                                   // an LED can sit on top of any panel
+  return (a === 'LM' || a === 'RM') && (b === 'LM' || b === 'RM');
+}
+/** The floor glow of an LED only shows under the ones that stand on the floor. */
+function syncLedFloorGlow(obj) {
+  obj.traverse((o) => { if (o.userData?.glowSide === 'floor') { o.position.y = 0.01 - obj.position.y; o.visible = obj.position.y < 0.01; } });
+}
+
 /** Bounding box of an object's solid meshes: the bloom planes (halo, floor glow) are bigger than the model and must not count as its size. */
 function solidBox(obj) {
   const b = new THREE.Box3();
@@ -1323,11 +1343,11 @@ export default function Viewport({ config, floorSize, sceneItems, onSceneItemsCh
         const obj = itemGroup.children.find(x => x.userData.uid === uid);
         if (!obj || !obj.userData.snapPoints?.length) return;
         obj.userData.snapPoints.forEach(sp => {
-          dragSnapPts.push(snapWorld(obj, sp));
+          dragSnapPts.push({ ...snapWorld(obj, sp), name: sp.name, y: sp.y || 0, obj });
         });
       });
 
-      let snapDX = 0, snapDZ = 0, bestSnapDist = SOCKET_SNAP_R;
+      let snapDX = 0, snapDZ = 0, bestSnapDist = SOCKET_SNAP_R, bestPair = null;
       let axisLockX = null, axisLockZ = null;
 
       if (dragSnapPts.length > 0) {
@@ -1338,11 +1358,21 @@ export default function Viewport({ config, floorSize, sceneItems, onSceneItemsCh
           staticObj.userData.snapPoints.forEach(sp => {
             const { x: wx, z: wz } = snapWorld(staticObj, sp);
             dragSnapPts.forEach(dp => {
-              const dist = Math.sqrt((dp.x - wx) ** 2 + (dp.z - wz) ** 2);
+              if (!pairOK(dp.obj, dp.name, staticObj, sp.name)) return;
+              let dist = Math.sqrt((dp.x - wx) ** 2 + (dp.z - wz) ** 2), pairY = 0;
+              if (isStackable(dp.obj)) {
+                // a dragged LED: it lands at the height that puts its snap point on the static one's; skip it if that spot is taken or under the floor
+                pairY = staticObj.position.y + (sp.y || 0) - (dp.y || 0);
+                const tx = dp.obj.position.x + (wx - dp.x), tz = dp.obj.position.z + (wz - dp.z);
+                const taken = itemGroup.children.some(o => o !== dp.obj && isStackable(o) && !draggingUids.has(o.userData.uid) && Math.hypot(o.position.x - tx, o.position.z - tz) < 0.05 && Math.abs(o.position.y - pairY) < 0.05);
+                if (pairY < -0.001 || taken) return;
+                if (snapKind(dp.name) === 'TM') dist += 0.0005;   // a tie goes to stacking on top rather than under
+              }
               if (dist < bestSnapDist) {
                 bestSnapDist = dist;
                 snapDX = wx - dp.x;
                 snapDZ = wz - dp.z;
+                bestPair = { sObj: staticObj, sp, dp, pairY: Math.max(0, pairY) };
               }
             });
           });
@@ -1364,6 +1394,12 @@ export default function Viewport({ config, floorSize, sceneItems, onSceneItemsCh
             });
           });
         }
+      }
+
+      // LED panels: height of a single dragged LED. On the floor it stays at 0; joined to another LED (sideways or stacked) it takes the height found above.
+      let ledY = null;     // null: leave heights alone (not a lone LED)
+      if (Object.keys(dragOffsets).length === 1 && isStackable(anchorObj)) {
+        ledY = bestPair && bestSnapDist < SOCKET_SNAP_R ? bestPair.pairY : 0;
       }
 
       // Apply snap and show guide line
@@ -1412,6 +1448,7 @@ export default function Viewport({ config, floorSize, sceneItems, onSceneItemsCh
         obj.position.x = pt.x + off.dx + ddx;
         obj.position.z = pt.z + off.dz + ddz;
       });
+      if (ledY !== null) { anchorObj.position.y = ledY; syncLedFloorGlow(anchorObj); }
 
       // Snap lines handled by new snap system above
 
@@ -1483,7 +1520,7 @@ export default function Viewport({ config, floorSize, sceneItems, onSceneItemsCh
           const obj = itemGroup.children.find(x => x.userData.uid === uid);
           if (!obj) return;
           (obj.userData.snapPoints || []).forEach(sp => {
-            dragSnapPtsOnDrop.push({ obj, ...snapWorld(obj, sp) });
+            dragSnapPtsOnDrop.push({ obj, name: sp.name, ...snapWorld(obj, sp) });
           });
         });
 
@@ -1497,6 +1534,7 @@ export default function Viewport({ config, floorSize, sceneItems, onSceneItemsCh
             staticObj.userData.snapPoints.forEach(sp => {
               const { x: wx, z: wz } = snapWorld(staticObj, sp);
               dragSnapPtsOnDrop.forEach(dp => {
+                if (!pairOK(dp.obj, dp.name, staticObj, sp.name)) return;
                 const dist = Math.sqrt((dp.x - wx) ** 2 + (dp.z - wz) ** 2);
                 if (dist < bestDist) {
                   bestDist = dist;
@@ -1510,6 +1548,8 @@ export default function Viewport({ config, floorSize, sceneItems, onSceneItemsCh
 
 
 
+        // A lone LED was already snapped (sideways or stacked) while dragging: do not pull it again
+        if (Object.keys(dragOffsets).length === 1 && isStackable(itemGroup.children.find(x => x.userData.uid === Object.keys(dragOffsets)[0]))) { bestDX = 0; bestDZ = 0; }
         // Apply snap offset to all dragged objects
         if (bestDX !== 0 || bestDZ !== 0) {
           Object.keys(dragOffsets).forEach(uid => {
@@ -1529,7 +1569,7 @@ export default function Viewport({ config, floorSize, sceneItems, onSceneItemsCh
 
         const next = itemsRef.current.map(i => {
           const obj = itemGroup.children.find(x => x.userData.uid === i.uid);
-          if (obj && dragOffsets[i.uid]) return { ...i, x: obj.position.x, z: obj.position.z };
+          if (obj && dragOffsets[i.uid]) return isStackable(obj) ? { ...i, x: obj.position.x, z: obj.position.z, y: obj.position.y } : { ...i, x: obj.position.x, z: obj.position.z };
           return i;
         });
         onChangeRef.current?.(next);
@@ -1548,6 +1588,7 @@ export default function Viewport({ config, floorSize, sceneItems, onSceneItemsCh
               staticObj.userData.snapPoints.forEach(sp => {
                 const { x: wx, z: wz } = snapWorld(staticObj, sp);
                 dragSnapPtsOnDrop.forEach(dp => {
+                  if (!pairOK(dp.obj, dp.name, staticObj, sp.name)) return;
                   const dist = Math.sqrt((dp.x - wx) ** 2 + (dp.z - wz) ** 2);
                   if (dist < closestDist) { closestDist = dist; closest = staticObj.userData.uid; }
                 });
@@ -2103,14 +2144,14 @@ export default function Viewport({ config, floorSize, sceneItems, onSceneItemsCh
 
     // ── Spawn container ───────────────────────────────────────
     const containerReady = new WeakMap();   // container -> promise that settles once its GLB is in (a Repeat row must clone the model, not the placeholder)
-    function spawnContainer(modelId, uid, x, z) {
+    function spawnContainer(modelId, uid, x, z, y = 0) {
       const def = catalogRef.current.find(m=>m.id===modelId);
       const w   = def?.w||1, h = def?.h||1, d = def?.d||0.2;
 
       const container = new THREE.Group();
       container.userData.uid     = uid;
       container.userData.modelId = modelId;
-      container.position.set(x, 0, z);
+      container.position.set(x, y, z);
 
       // Placeholder box (shown while GLB loads)
       const ph = new THREE.Mesh(
@@ -2989,6 +3030,8 @@ export default function Viewport({ config, floorSize, sceneItems, onSceneItemsCh
           // Restore position and rotation
           obj.position.x = item.x ?? obj.position.x;
           obj.position.z = item.z ?? obj.position.z;
+          obj.position.y = item.y || 0;
+          if (isStackable(obj)) syncLedFloorGlow(obj);
           obj.rotation.y = item.rotY ?? obj.rotation.y;
 
           // Restore socket states
@@ -3345,7 +3388,7 @@ export default function Viewport({ config, floorSize, sceneItems, onSceneItemsCh
         const col = idx%5, row = Math.floor(idx/5);
         x = (col-2)*3; z = -row*3;
       }
-      const cont = spawnContainer(item.modelId, item.uid, x, z);
+      const cont = spawnContainer(item.modelId, item.uid, x, z, item.y || 0);
       // A Repeat row is saved as the source (count 1) plus its clone items: rebuild the clones once the model is loaded.
       // The clone items keep their graphics, so applyArray carries them over without refitting.
       const rowCount = Math.max(item.count || 1, 1 + sceneItems.filter(i => i.isArrayClone && i.arrayParent === item.uid).length);
