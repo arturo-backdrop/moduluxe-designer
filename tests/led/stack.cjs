@@ -11,8 +11,8 @@ const PORT=4183, OUT=process.argv[2]||'/home/user/demo/out_stack'; fs.mkdirSync(
  await page.goto(`http://localhost:${PORT}/moduluxe-designer/?q=0&test=1`,{waitUntil:'networkidle',timeout:60000}).catch(()=>{});
  await page.click('text=Start From Scratch'); await page.waitForTimeout(500); await page.click('text=20×10 ft'); await page.click('text=Start my design');
  await page.waitForFunction(()=>window.__moduluxe&&window.__moduluxe.eng(),null,{timeout:60000}); await page.waitForTimeout(1500);
- const mk=(uid,x)=>({uid,kind:'model',x,z:0,rotY:0,color:'#ffffff',parentUid:null,localOffset:null,pivotX:x,pivotZ:0,groupIds:[],modelId:uid==='A'?'full_panel':'single_led_panel',socketStates:{},toggleStates:{},catalogId:uid==='A'?'full_panel':'single_led_panel'});
- await page.evaluate((its)=>window.__moduluxe.setItems(its),['A','B','C','D','E'].map((u,i)=>mk(u,-1.6+i*0.7)).map((o,i)=>({...o,z:0})));
+ const mk=(uid,x)=>({uid,kind:'model',x,z:0,rotY:0,color:'#ffffff',parentUid:null,localOffset:null,pivotX:x,pivotZ:0,groupIds:[],modelId:'single_led_panel',socketStates:{},toggleStates:{},catalogId:'single_led_panel'});
+ await page.evaluate((its)=>window.__moduluxe.setItems(its),['A','B','C','D','E'].map((u,i)=>mk(u,-0.7+i*0.7)).map((o,i)=>({...o,z:0})));
  await page.waitForTimeout(4000);
  await page.evaluate(()=>{const {camera,controls}=window.__moduluxe.eng().internals();camera.position.set(0,1.0,3.6);controls.target.set(0,0.4,0);controls.update();});
  await page.waitForTimeout(800);
@@ -26,8 +26,9 @@ const PORT=4183, OUT=process.argv[2]||'/home/user/demo/out_stack'; fs.mkdirSync(
      const wantHit=new THREE.Vector3(tx-it.position.x+H0.x,0,tz-it.position.z+H0.z);const end=scr(wantHit);return {start,end};},{uid,tx,tz});
    await page.mouse.move(...pts.start); await page.mouse.down(); await page.mouse.move((pts.start[0]+pts.end[0])/2,(pts.start[1]+pts.end[1])/2,{steps:4}); await page.mouse.move(...pts.end,{steps:6}); await page.waitForTimeout(150); await page.mouse.up(); await page.waitForTimeout(500);
  }
- await drag('B',-1.6,0.0); console.log('LED B onto Full Panel A ->',await pos());
- await drag('C',-1.6+0.485+0.04,0); console.log('LED C beside the panel ->',await pos());
+ await drag('B',-0.7,0.0); console.log('B onto A ->',await pos());
+ await drag('B',1.0,0.0); console.log('B moved away to free floor ->',await pos());
+ await drag('B',-0.7,0.0); await drag('B',-0.7,0.6); console.log('B stacked then dragged forward ->',await pos());
  await page.screenshot({path:OUT+'/s.png'});
  const png=await page.evaluate(()=>window.__moduluxe.eng().captureFrame({scale:1.2})); fs.writeFileSync(OUT+'/cap.png',Buffer.from(png.split(',')[1],'base64'));
  await b.close(); srv.kill();

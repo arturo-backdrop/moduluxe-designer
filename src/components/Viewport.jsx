@@ -1114,7 +1114,7 @@ export default function Viewport({ config, floorSize, sceneItems, onSceneItemsCh
       dragOffsets = {};
       uids.forEach(uid => {
         const obj = itemGroup.children.find(x => x.userData.uid === uid);
-        if (obj) dragOffsets[uid] = { dx: obj.position.x - pt.x, dz: obj.position.z - pt.z };
+        if (obj) dragOffsets[uid] = { dx: obj.position.x - pt.x, dz: obj.position.z - pt.z, y0: obj.position.y };
       });
     };
 
@@ -1449,6 +1449,14 @@ export default function Viewport({ config, floorSize, sceneItems, onSceneItemsCh
         obj.position.z = pt.z + off.dz + ddz;
       });
       if (ledY !== null) { anchorObj.position.y = ledY; syncLedFloorGlow(anchorObj); }
+      else {
+        // several pieces (a Repeat grid, a multi-selection): the LEDs keep their heights relative to each other, but the lowest one goes back to the floor
+        const leds = Object.entries(dragOffsets).map(([uid, off]) => [itemGroup.children.find(x => x.userData.uid === uid), off]).filter(([o]) => o && isStackable(o));
+        if (leds.length) {
+          const base = Math.min(...leds.map(([, off]) => off.y0 || 0));
+          leds.forEach(([o, off]) => { o.position.y = (off.y0 || 0) - base; syncLedFloorGlow(o); });
+        }
+      }
 
       // Snap lines handled by new snap system above
 
