@@ -73,7 +73,9 @@ const FRAGMENT_LED = `
     float edge = min(uLedCab.x * 0.5 - abs(vGfxPos.x), min(vGfxPos.y, uLedCab.y - vGfxPos.y));
     float seam = uLedSeam > 0.0 ? smoothstep(0.0, uLedSeam, edge) : 1.0;
     vec3 screen = mix(vec3(0.015), gfxCol, gfxA);                                         // no content: a dark, switched-off screen
-    vec3 lit = screen * mask * seam * uLedGlow;
+    vec3 boosted = screen * uLedGlow;                                                     // brighter content without washing out: scale the colour down to 1.0 as a whole (keeps the hue)
+    boosted /= max(1.0, max(boosted.r, max(boosted.g, boosted.b)));
+    vec3 lit = boosted * mask * seam;                                                     // the gaps stay black, whatever the brightness
     totalEmissiveRadiance = mix(totalEmissiveRadiance, lit, front);
     diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.02), front);
   }`;
