@@ -81,7 +81,7 @@ const FRAGMENT_LED_OUT = '  outgoingLight = mix(outgoingLight, totalEmissiveRadi
 const FRAGMENT_LIT_OUT = '  outgoingLight = mix(outgoingLight, totalEmissiveRadiance, litA);   // no reflections of the scene lights on a light source\n#include <opaque_fragment>';
 export const LIT_GLOW = 1;
 /** Look of the LED cabinets. Change it at runtime with setLedLook(): every LED material follows. */
-export const LED_LOOK = { pitch: 0.006, dot: 0.38, glow: 1.4, seam: 0.002, cabW: 0.48, cabH: 0.48 };
+export const LED_LOOK = { pitch: 0.008, dot: 0.40, glow: 1.15, seam: 0.002, cabW: 0.48, cabH: 0.48 };
 const ledMats = new Set();
 export function setLedLook(look) {
   Object.assign(LED_LOOK, look);
