@@ -210,7 +210,14 @@ function collectFaces(container, meshes, { sided, zFront, zBack, only, horizonta
 
   const put = (face, m, mat, mc, box) => {
     if (!matU.has(mat)) patchMaterial(mat, mc.clone());
-    if (face === 'front' && container.userData.modelId === 'single_led_panel') markLed(mat);   // demo: LED screen look
+    if (face === 'front' && container.userData.modelId === 'single_led_panel') {                // demo: LED screen look
+      markLed(mat);
+      // the frame is almost coplanar with the screen: its edges peek through as hairlines between cabinets. Push the frame back (on a clone: the aluminum material is shared).
+      if (!container.userData.ledFramePushed) {
+        container.userData.ledFramePushed = true;
+        container.traverse((o) => { if (o.isMesh && o.material && !Array.isArray(o.material) && o.material.name === 'Aluminum test') { o.material = o.material.clone(); Object.assign(o.material, { polygonOffset: true, polygonOffsetFactor: 4, polygonOffsetUnits: 4 }); } });
+      }
+    }
     matCenter.set(mat, box.getCenter(new THREE.Vector3()));
     const F = faces[face] || (faces[face] = emptyFace());
     F.mats.push(mat); F.meshes.push(m);

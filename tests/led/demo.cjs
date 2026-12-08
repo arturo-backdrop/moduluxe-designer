@@ -49,10 +49,11 @@ fs.mkdirSync(OUT,{recursive:true});
  console.log(await page.evaluate(()=>window.__moduluxe.eng().gfx.graph().sets.map(s=>s.keys.length+'/'+s.stripW.toFixed(2)).join(' ')));
  await page.evaluate(({W})=>{window.__moduluxe.eng().itemGroup.children.forEach(o=>{const u=o.userData&&o.userData.uid;if(u&&/^led_\d+_\d+$/.test(u))o.position.y=(+u.split('_')[1])*W;});},{W});
  const shot=async(name,pos,tgt)=>{ const png=await page.evaluate(({pos,tgt})=>{const {camera,controls}=window.__moduluxe.eng().internals();camera.position.set(...pos);controls.target.set(...tgt);controls.update();return new Promise(r=>setTimeout(()=>r(window.__moduluxe.eng().captureFrame({scale:1.5})),600));},{pos,tgt}); fs.writeFileSync(OUT+'/'+name+'.png',Buffer.from(png.split(',')[1],'base64')); };
- const looks={A:{pitch:0.004,dot:0.42,glow:1.0,seam:0.0015},B:{pitch:0.008,dot:0.40,glow:1.15,seam:0.002},C:{pitch:0.008,dot:0.40,glow:1.9,seam:0.002}};
+ const looks={B:{pitch:0.008,dot:0.40,glow:1.15,seam:0}};
  for(const [k,l] of Object.entries(looks)){
    await page.evaluate((l)=>window.__moduluxe.gfx.setLedLook(l),l);
    await shot(k+'-wide',[1.5,0.8,3.0],[0,0.48,0]);
+   await shot(k+'-seam',[0.02,0.48,0.45],[0,0.48,0]);
    await shot(k+'-close',[0.35,0.55,0.9],[0.1,0.5,0]);
  }
  await b.close(); srv.kill();
