@@ -162,6 +162,14 @@ const HALO_FRAG = `uniform vec3 uColor; uniform float uOpacity, uSpread; uniform
   float a=uOpacity*exp(-sd/uSpread); vec2 e=abs(vUv-0.5)*2.0; a*=1.0-smoothstep(0.7,1.0,max(e.x,e.y));
   gl_FragColor=vec4(pow(uColor,vec3(1.0/2.2)),a); }`;
 
+/** Bounding box of an object's solid meshes: the bloom planes (halo, floor glow) are bigger than the model and must not count as its size. */
+function solidBox(obj) {
+  const b = new THREE.Box3();
+  obj.updateWorldMatrix(true, true);
+  obj.traverse((o) => { if (o.isMesh && !o.userData.isMeta && !o.userData.isEmissivePlane) b.expandByObject(o); });
+  return b;
+}
+
 /** Convex hull (counter-clockwise) of 2D points, at most `max` of them; null when it needs more. */
 function hull2D(pts, max = 8) {
   const key = new Map(); pts.forEach(p => key.set(Math.round(p.x * 1000) + ',' + Math.round(p.y * 1000), p));
@@ -484,7 +492,7 @@ export default function Viewport({ config, floorSize, sceneItems, onSceneItemsCh
 
     function updateDot(container) {
       container.updateWorldMatrix(true,true);
-      const box = new THREE.Box3().setFromObject(container);
+      const box = solidBox(container);
       const c   = new THREE.Vector3(); box.getCenter(c);
       dotBaseY  = box.max.y + 0.22;
       dot.position.set(c.x, dotBaseY, c.z);
@@ -783,7 +791,7 @@ export default function Viewport({ config, floorSize, sceneItems, onSceneItemsCh
     const MENU_GAP = 14;   // px between the model's top and the ring's lowest labels
     function project3D(obj) {
       obj.updateWorldMatrix(true, true);
-      const box = new THREE.Box3().setFromObject(obj);
+      const box = solidBox(obj);
       const rect = canvas.getBoundingClientRect();
       const c = box.getCenter(new THREE.Vector3());
       let minY = Infinity, behind = false;
@@ -2662,7 +2670,7 @@ export default function Viewport({ config, floorSize, sceneItems, onSceneItemsCh
       const rotY = source.rotation.y;
       const dir  = new THREE.Vector3(Math.cos(rotY), 0, -Math.sin(rotY)); // local +X in world
       // Project bounding box onto the array direction to get true width
-      const box  = new THREE.Box3().setFromObject(source);
+      const box  = solidBox(source);
       const corners = [
         new THREE.Vector3(box.min.x, 0, box.min.z),
         new THREE.Vector3(box.max.x, 0, box.min.z),
@@ -2721,7 +2729,7 @@ export default function Viewport({ config, floorSize, sceneItems, onSceneItemsCh
 
         // Check OOB and apply red immediately so user sees it while editing array
         clone.updateWorldMatrix(true, true);
-        const cb = new THREE.Box3().setFromObject(clone);
+        const cb = solidBox(clone);
         const oob = cb.min.x < -floorW/2 || cb.max.x > floorW/2 ||
                     cb.min.z < -floorD/2 || cb.max.z > floorD/2;
         clone.userData.outOfBounds = oob;
@@ -3167,7 +3175,7 @@ export default function Viewport({ config, floorSize, sceneItems, onSceneItemsCh
         for (const uid of selectedUids) {
           const c = itemGroup.children.find(x => x.userData.uid === uid);
           if (!c) continue;
-          const b = new THREE.Box3().setFromObject(c);
+          const b = solidBox(c);
           if (b.isEmpty()) continue;
           let x0 = Infinity, x1 = -Infinity, y0 = Infinity, y1 = -Infinity;
           for (const x of [b.min.x, b.max.x]) for (const y of [b.min.y, b.max.y]) for (const z of [b.min.z, b.max.z]) {
