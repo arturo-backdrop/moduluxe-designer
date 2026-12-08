@@ -178,6 +178,9 @@ const EM_BLOOM_SPREAD  = 0.08;     // how far it reaches, as a fraction of the f
 const EM_FLOOR_OPACITY = 0.4;
 const EM_FLOOR_FALLOFF = 1.5;
 const EM_FLOOR_SCALE   = 2.5;
+// LED cabinets: same bloom as the lightboxes, sized for a 48 cm cabinet and fed by the image's average colour (black = no image = no bloom)
+const LED_BLOOM_OPACITY = 0.3, LED_BLOOM_SPREAD = 0.12, LED_FLOOR_OPACITY = 0.12;
+const LED_HALO_FRAG = HALO_FRAG.replace('gl_FragColor=', 'a*=smoothstep(0.02,0.1,max(uColor.r,max(uColor.g,uColor.b))); gl_FragColor=');   // no image (black) = no bloom
 
 function applyPaintColor(root, color) {
   const paintColor = new THREE.Color(color || '#3a6ea5');
@@ -2394,6 +2397,33 @@ export default function Viewport({ config, floorSize, sceneItems, onSceneItemsCh
           });
         });
       });
+
+      // LED cabinets: the same bloom as a lightbox (halo behind the screen + a soft glow on the floor), in the average colour of the image.
+      // Halos sit behind the cabinet's frame, so inside a wall each cabinet's neighbours hide them and only the outline of the wall glows.
+      if (container.userData.modelId === 'single_led_panel') {
+        const W = 0.48, H = 0.48, spread = LED_BLOOM_SPREAD, margin = spread * 4.5, dark = new THREE.Color(0, 0, 0);
+        const tint = container.userData.glowTint?.front || dark;
+        const haloMat = new THREE.ShaderMaterial({
+          vertexShader: EMISSIVE_VERT, fragmentShader: LED_HALO_FRAG, side: THREE.FrontSide, transparent: true, depthWrite: false,
+          uniforms: {
+            uColor: { value: tint.clone() }, uOpacity: { value: LED_BLOOM_OPACITY }, uSpread: { value: spread },
+            uPoly: { value: [[-W / 2, -H / 2], [W / 2, -H / 2], [W / 2, H / 2], [-W / 2, H / 2], [-W / 2, H / 2], [-W / 2, H / 2], [-W / 2, H / 2], [-W / 2, H / 2]].map(([x, y]) => new THREE.Vector2(x, y)) }, uN: { value: 4 }, uPlane: { value: new THREE.Vector2(W + 2 * margin, H + 2 * margin) },
+          },
+        });
+        const halo = new THREE.Mesh(new THREE.PlaneGeometry(1, 1), haloMat);
+        halo.position.set(0, H / 2, 0.005); halo.scale.set(W + 2 * margin, H + 2 * margin, 1);
+        Object.assign(halo.userData, { isEmissivePlane: true, glowSide: 'front', baseGlow: dark.clone(), isMeta: true });
+        halo.renderOrder = 1; container.add(halo);
+        const floorMat = new THREE.ShaderMaterial({
+          vertexShader: EMISSIVE_VERT, fragmentShader: EMISSIVE_FRAG,
+          uniforms: { uColor: { value: tint.clone() }, uColor2: { value: tint.clone() }, uFalloff: { value: EM_FLOOR_FALLOFF }, uOpacity: { value: LED_FLOOR_OPACITY } },
+          transparent: true, blending: THREE.AdditiveBlending, depthWrite: false,
+        });
+        const floorGlow = new THREE.Mesh(new THREE.PlaneGeometry(1, 1), floorMat);
+        floorGlow.rotation.x = -Math.PI / 2; floorGlow.position.set(0, 0.01 - container.position.y, 0.3); floorGlow.scale.set(W * 3, W * 3, 1);
+        Object.assign(floorGlow.userData, { isEmissivePlane: true, glowSide: 'floor', baseGlow: dark.clone(), isMeta: true });
+        floorGlow.renderOrder = 2; container.add(floorGlow);
+      }
     }
 
     function toggleMeshVisibility(uid, meshName, visible) {
