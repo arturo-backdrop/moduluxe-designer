@@ -210,12 +210,35 @@ function modelBoxes(o) {
     o.traverse((m) => {
       if (!m.isMesh || m.userData.isMeta || m.userData.isEmissivePlane || m.userData.isPlaceholder) return;
       for (let q = m; q && q !== o.parent; q = q.parent) if (q.visible === false) return;
+      if (!m.geometry.boundingBox) m.geometry.computeBoundingBox();
       const b = new THREE.Box3().setFromObject(m);
-      if (!b.isEmpty() && b.max.y > 0.03) list.push(b);   // feet and floor-level slivers are not something to climb onto
+      if (b.isEmpty() || b.max.y <= 0.03) return;   // feet and floor-level slivers are not something to climb onto
+      list.push({ m, b, lb: m.geometry.boundingBox, inv: new THREE.Matrix4().copy(m.matrixWorld).invert(), top: b.max.y });
     });
     o.userData._box = list; o.userData._boxKey = key;
   }
   return o.userData._box;
+}
+/** Is the point (x, z) over this mesh, measured in the mesh's own (turned) frame so a model turned at an angle does not count its empty corners? `slack`: extra reach on thin meshes (sheets). */
+const _pt = new THREE.Vector3();
+const _ray = new THREE.Raycaster(), _down = new THREE.Vector3(0, -1, 0), _hits = [];
+function overMesh(e, x, z, thinSlack = 0.04, slack = 0.02) {
+  _pt.set(x, (e.b.min.y + e.b.max.y) / 2, z).applyMatrix4(e.inv);
+  const lb = e.lb;
+  let thin = false;
+  const inside = ['x', 'y', 'z'].every((a) => { const t = lb.max[a] - lb.min[a] < 0.1 ? (thin = true, thinSlack) : slack; return _pt[a] >= lb.min[a] - t && _pt[a] <= lb.max[a] + t; });
+  if (!inside || thin) return inside;
+  // a thick mesh: its box can be bigger than the mesh (an L-shaped counter's empty corner), so make sure there is really something under the point (or within 2 cm of it)
+  for (const [dx, dz] of [[0, 0], [0.02, 0], [-0.02, 0], [0, 0.02], [0, -0.02]]) {
+    _ray.set(new THREE.Vector3(x + dx, e.top + 0.05, z + dz), _down); _hits.length = 0;
+    e.m.raycast(_ray, _hits);
+    if (_hits.some((h) => h.point.y > e.top - 0.05)) return true;
+  }
+  return false;
+}
+/** Does something solid of this model have its top at height y under the point (x, z)? */
+function supportedAt(o, x, z, y) {
+  return modelBoxes(o).some((e) => Math.abs(e.top - y) < 0.04 && overMesh(e, x, z));
 }
 /** The snap points a dragged object can join on `staticObj`: its own, plus (for a dragged LED) the top of a model that has no snap_TM. */
 function snapPointsFor(staticObj, forLed) {
@@ -1420,6 +1443,7 @@ export default function Viewport({ config, floorSize, sceneItems, onSceneItemsCh
                 const mx = wx - dp.x, mz = wz - dp.z;
                 const taken = ledMembers.some(([m]) => itemGroup.children.some(o => !draggingUids.has(o.userData.uid) && isStackable(o) && Math.hypot(o.position.x - (m.position.x + mx), o.position.z - (m.position.z + mz)) < 0.05 && Math.abs(o.position.y - (pairY + relY(m))) < 0.05));
                 if (pairY < -0.001 || taken) return;
+                if (!isStackable(staticObj) && snapKind(dp.name) === 'BM' && !supportedAt(staticObj, wx, wz, staticObj.position.y + (sp.y || 0))) return;   // the snap point's height must be a real top of the model, never the air
                 if (snapKind(dp.name) === 'TM') dist += 0.0005;   // a tie goes to stacking on top rather than under
               }
               if (dist < bestSnapDist) {
@@ -1506,11 +1530,7 @@ export default function Viewport({ config, floorSize, sceneItems, onSceneItemsCh
             const mb = solidBox(m), cx = (mb.min.x + mb.max.x) / 2, cz = (mb.min.z + mb.max.z) / 2;
             for (const o of itemGroup.children) {
               if (draggingUids.has(o.userData.uid) || isStackable(o) || o.userData.isMeta) continue;
-              for (const ob of modelBoxes(o)) {
-                const tx = ob.max.x - ob.min.x < 0.1 ? 0.12 : 0.02, tz = ob.max.z - ob.min.z < 0.1 ? 0.12 : 0.02;
-                if (cx < ob.min.x - tx || cx > ob.max.x + tx || cz < ob.min.z - tz || cz > ob.max.z + tz) continue;
-                baseY = Math.max(baseY, ob.max.y - relY(m));
-              }
+              for (const e of modelBoxes(o)) if (overMesh(e, cx, cz)) baseY = Math.max(baseY, e.top - relY(m));
             }
           }
         }
