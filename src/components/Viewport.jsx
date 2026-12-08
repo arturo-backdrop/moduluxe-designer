@@ -177,6 +177,39 @@ function pairOK(dObj, dName, sObj, sName) {
   if (ds && a === 'BM' && b === 'TM') return true;                                   // an LED can sit on top of any panel
   return (a === 'LM' || a === 'RM') && (b === 'LM' || b === 'RM');
 }
+/**
+ * Where the top of a model is, as a snap point an LED can sit on (the model's own snap_TM when it has one; otherwise the middle of the top of its solid meshes).
+ * Cached once the model is loaded.
+ */
+function autoTopSnap(o) {
+  if (o.userData.autoTop) return o.userData.autoTop;
+  if (o.scale.x < 0.99) return null;                         // still in its spawn animation
+  o.updateWorldMatrix(true, true);
+  const inv = new THREE.Matrix4().copy(o.matrixWorld).invert(), box = new THREE.Box3();
+  let any = false;
+  o.traverse((m) => {
+    if (!m.isMesh || m.userData.isMeta || m.userData.isEmissivePlane || m.userData.isPlaceholder) return;
+    for (let q = m; q && q !== o.parent; q = q.parent) if (q.visible === false) return;
+    m.geometry.computeBoundingBox();
+    box.union(m.geometry.boundingBox.clone().applyMatrix4(new THREE.Matrix4().multiplyMatrices(inv, m.matrixWorld)));
+    any = true;
+  });
+  if (!any) return null;
+  return (o.userData.autoTop = { name: 'snap_TM_auto', x: (box.min.x + box.max.x) / 2, y: box.max.y, z: (box.min.z + box.max.z) / 2 });
+}
+/** World box of a model's solid meshes, cached while it does not move (it is the "collision box" an LED climbs onto). */
+function modelBox(o) {
+  const key = `${o.position.x}|${o.position.y}|${o.position.z}|${o.rotation.y}|${o.scale.x}|${o.children.length}`;
+  if (o.userData._boxKey !== key) { o.userData._box = solidBox(o); o.userData._boxKey = key; }
+  return o.userData._box;
+}
+/** The snap points a dragged object can join on `staticObj`: its own, plus (for a dragged LED) the top of a model that has no snap_TM. */
+function snapPointsFor(staticObj, forLed) {
+  const base = staticObj.userData.snapPoints || [];
+  if (!forLed || isStackable(staticObj) || base.some((q) => snapKind(q.name) === 'TM')) return base;
+  const t = autoTopSnap(staticObj);
+  return t ? [...base, t] : base;
+}
 /** The floor glow of an LED only shows under the ones that stand on the floor. */
 function syncLedFloorGlow(obj) {
   obj.traverse((o) => { if (o.userData?.glowSide === 'floor') { o.position.y = 0.01 - obj.position.y; o.visible = obj.position.y < 0.01; } });
@@ -1356,10 +1389,11 @@ export default function Viewport({ config, floorSize, sceneItems, onSceneItemsCh
 
       if (dragSnapPts.length > 0) {
         // 1. Socket snap — find closest snap_ pair
+        const ledDragged = ledMembers.length > 0;
         itemGroup.children.forEach(staticObj => {
           if (draggingUids.has(staticObj.userData.uid)) return;
           if (!staticObj.userData.snapPoints?.length) return;
-          staticObj.userData.snapPoints.forEach(sp => {
+          snapPointsFor(staticObj, ledDragged).forEach(sp => {
             const { x: wx, z: wz } = snapWorld(staticObj, sp);
             dragSnapPts.forEach(dp => {
               if (!pairOK(dp.obj, dp.name, staticObj, sp.name)) return;
@@ -1449,7 +1483,19 @@ export default function Viewport({ config, floorSize, sceneItems, onSceneItemsCh
       });
       // LED heights: on the floor, or (joined to another LED / on top of a panel) at the height found above; the group keeps its shape
       if (ledMembers.length) {
-        const baseY = bestPair && bestSnapDist < SOCKET_SNAP_R ? Math.max(0, bestPair.pairY || 0) : 0;
+        let baseY = bestPair && bestSnapDist < SOCKET_SNAP_R ? Math.max(0, bestPair.pairY || 0) : 0;
+        if (!(bestPair && bestSnapDist < SOCKET_SNAP_R)) {
+          // no snap: an LED that overlaps another model on the floor climbs onto that model's box (its top), wherever it overlaps
+          for (const [m] of ledMembers) {
+            const mb = solidBox(m);
+            for (const o of itemGroup.children) {
+              if (draggingUids.has(o.userData.uid) || isStackable(o) || o.userData.isMeta) continue;
+              const ob = modelBox(o);
+              if (ob.isEmpty() || Math.min(mb.max.x, ob.max.x) - Math.max(mb.min.x, ob.min.x) < 0.02 || Math.min(mb.max.z, ob.max.z) - Math.max(mb.min.z, ob.min.z) < 0.01) continue;
+              baseY = Math.max(baseY, ob.max.y - relY(m));
+            }
+          }
+        }
         ledMembers.forEach(([o]) => { o.position.y = baseY + relY(o); syncLedFloorGlow(o); });
       }
 
