@@ -1347,6 +1347,10 @@ export default function Viewport({ config, floorSize, sceneItems, onSceneItemsCh
         });
       });
 
+      // LED pieces being dragged (one, a Repeat grid or a selection): each keeps its height relative to the lowest one
+      const ledMembers = Object.entries(dragOffsets).map(([uid, off]) => [itemGroup.children.find(x => x.userData.uid === uid), off]).filter(([o]) => o && isStackable(o));
+      const ledBase = ledMembers.length ? Math.min(...ledMembers.map(([, off]) => off.y0 || 0)) : 0;
+      const relY = (o) => (dragOffsets[o.userData.uid]?.y0 || 0) - ledBase;
       let snapDX = 0, snapDZ = 0, bestSnapDist = SOCKET_SNAP_R, bestPair = null;
       let axisLockX = null, axisLockZ = null;
 
@@ -1361,10 +1365,11 @@ export default function Viewport({ config, floorSize, sceneItems, onSceneItemsCh
               if (!pairOK(dp.obj, dp.name, staticObj, sp.name)) return;
               let dist = Math.sqrt((dp.x - wx) ** 2 + (dp.z - wz) ** 2), pairY = 0;
               if (isStackable(dp.obj)) {
-                // a dragged LED: it lands at the height that puts its snap point on the static one's; skip it if that spot is taken or under the floor
-                pairY = staticObj.position.y + (sp.y || 0) - (dp.y || 0);
-                const tx = dp.obj.position.x + (wx - dp.x), tz = dp.obj.position.z + (wz - dp.z);
-                const taken = itemGroup.children.some(o => o !== dp.obj && isStackable(o) && !draggingUids.has(o.userData.uid) && Math.hypot(o.position.x - tx, o.position.z - tz) < 0.05 && Math.abs(o.position.y - pairY) < 0.05);
+                // a dragged LED: the group lands at the height that puts this snap point on the static one's (pairY is the height of the group's lowest LED);
+                // skip it if any piece of the group would land on a taken spot or under the floor
+                pairY = staticObj.position.y + (sp.y || 0) - (dp.y || 0) - relY(dp.obj);
+                const mx = wx - dp.x, mz = wz - dp.z;
+                const taken = ledMembers.some(([m]) => itemGroup.children.some(o => !draggingUids.has(o.userData.uid) && isStackable(o) && Math.hypot(o.position.x - (m.position.x + mx), o.position.z - (m.position.z + mz)) < 0.05 && Math.abs(o.position.y - (pairY + relY(m))) < 0.05));
                 if (pairY < -0.001 || taken) return;
                 if (snapKind(dp.name) === 'TM') dist += 0.0005;   // a tie goes to stacking on top rather than under
               }
@@ -1394,12 +1399,6 @@ export default function Viewport({ config, floorSize, sceneItems, onSceneItemsCh
             });
           });
         }
-      }
-
-      // LED panels: height of a single dragged LED. On the floor it stays at 0; joined to another LED (sideways or stacked) it takes the height found above.
-      let ledY = null;     // null: leave heights alone (not a lone LED)
-      if (Object.keys(dragOffsets).length === 1 && isStackable(anchorObj)) {
-        ledY = bestPair && bestSnapDist < SOCKET_SNAP_R ? bestPair.pairY : 0;
       }
 
       // Apply snap and show guide line
@@ -1448,14 +1447,10 @@ export default function Viewport({ config, floorSize, sceneItems, onSceneItemsCh
         obj.position.x = pt.x + off.dx + ddx;
         obj.position.z = pt.z + off.dz + ddz;
       });
-      if (ledY !== null) { anchorObj.position.y = ledY; syncLedFloorGlow(anchorObj); }
-      else {
-        // several pieces (a Repeat grid, a multi-selection): the LEDs keep their heights relative to each other, but the lowest one goes back to the floor
-        const leds = Object.entries(dragOffsets).map(([uid, off]) => [itemGroup.children.find(x => x.userData.uid === uid), off]).filter(([o]) => o && isStackable(o));
-        if (leds.length) {
-          const base = Math.min(...leds.map(([, off]) => off.y0 || 0));
-          leds.forEach(([o, off]) => { o.position.y = (off.y0 || 0) - base; syncLedFloorGlow(o); });
-        }
+      // LED heights: on the floor, or (joined to another LED / on top of a panel) at the height found above; the group keeps its shape
+      if (ledMembers.length) {
+        const baseY = bestPair && bestSnapDist < SOCKET_SNAP_R ? Math.max(0, bestPair.pairY || 0) : 0;
+        ledMembers.forEach(([o]) => { o.position.y = baseY + relY(o); syncLedFloorGlow(o); });
       }
 
       // Snap lines handled by new snap system above
@@ -1557,7 +1552,7 @@ export default function Viewport({ config, floorSize, sceneItems, onSceneItemsCh
 
 
         // A lone LED was already snapped (sideways or stacked) while dragging: do not pull it again
-        if (Object.keys(dragOffsets).length === 1 && isStackable(itemGroup.children.find(x => x.userData.uid === Object.keys(dragOffsets)[0]))) { bestDX = 0; bestDZ = 0; }
+        if (Object.keys(dragOffsets).some(uid => isStackable(itemGroup.children.find(x => x.userData.uid === uid)))) { bestDX = 0; bestDZ = 0; }
         // Apply snap offset to all dragged objects
         if (bestDX !== 0 || bestDZ !== 0) {
           Object.keys(dragOffsets).forEach(uid => {
