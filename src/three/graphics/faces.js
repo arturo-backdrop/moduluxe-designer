@@ -8,7 +8,7 @@
 // `faceGeo` then turns a face into world coordinates for the editor.
 import * as THREE from 'three';
 import { FACES, FACE_DEF, PAINT_MAT, SIDED, NOSNAP, ON_FABRIC, CARVE, HORIZONTAL, LIGHTBOX, CONSOLE, fabricOf, MAX_SLAB, MIN_FACE, baseFace, isSide } from './common.js';
-import { matU, matCenter, patchMaterial } from './shader.js';
+import { matU, matCenter, patchMaterial, markLed } from './shader.js';
 
 const emptyFace = () => ({ mats: [], meshes: [], top: 0, bot: Infinity, lo: Infinity, hi: -Infinity, plane: 0, zc: 0, vlo: Infinity, vhi: -Infinity, yc: 0 });   // vlo/vhi/yc: depth and height of a horizontal face
 const DEPTH = { back: 0.1 };      // how far behind the outermost fabric a face may reach: the door of a counter swings out ajar
@@ -210,6 +210,7 @@ function collectFaces(container, meshes, { sided, zFront, zBack, only, horizonta
 
   const put = (face, m, mat, mc, box) => {
     if (!matU.has(mat)) patchMaterial(mat, mc.clone());
+    if (face === 'front' && container.userData.modelId === 'single_led_panel') markLed(mat);   // demo: LED screen look
     matCenter.set(mat, box.getCenter(new THREE.Vector3()));
     const F = faces[face] || (faces[face] = emptyFace());
     F.mats.push(mat); F.meshes.push(m);

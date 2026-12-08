@@ -2762,7 +2762,7 @@ export default function Viewport({ config, floorSize, sceneItems, onSceneItemsCh
         refresh: gfxRefresh,
         subscribe: (fn) => { gfxSubs.add(fn); return () => gfxSubs.delete(fn); },
       },
-      internals: () => ({ THREE, scene, renderer, camera, key }),   // for tests and diagnostics (reached only through ?test)
+      internals: () => ({ THREE, scene, renderer, camera, controls, key }),   // for tests and diagnostics (reached only through ?test)
       // Renders one frame and returns the 4:3 viewfinder region as a PNG data URL.
       // scale > 1 renders at a higher pixel ratio for a sharper image (capped by
       // maxWidth and the GPU's limits), then restores the live viewport.
