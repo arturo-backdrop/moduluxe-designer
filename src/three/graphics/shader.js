@@ -85,11 +85,11 @@ const FRAGMENT_LED = `
 const FRAGMENT_LED_OUT = '  outgoingLight = mix(outgoingLight, totalEmissiveRadiance, step(0.5, uLed) * step(0.5, normalize(vGfxN).z));   // a screen emits: no reflection of the scene lights\n#include <opaque_fragment>';
 const FRAGMENT_LIT_OUT = '  outgoingLight = mix(outgoingLight, totalEmissiveRadiance, litA);   // no reflections of the scene lights on a light source\n#include <opaque_fragment>';
 export const LIT_GLOW = 1;
-export const LIT_LOOK = { gain: 2.5 };
+export const LIT_LOOK = { gain: 2.2 };
 const litMats = new Set();
 export function setLitLook(look) { Object.assign(LIT_LOOK, look); litMats.forEach((m) => { const u = matU.get(m); if (u) u.uLitGain.value = LIT_LOOK.gain; }); }
 /** Look of the LED cabinets. Change it at runtime with setLedLook(): every LED material follows. */
-export const LED_LOOK = { pitch: 0.010, dot: 0.40, glow: 4.8, seam: 0, cabW: 0.48, cabH: 0.48 };
+export const LED_LOOK = { pitch: 0.010, dot: 0.40, glow: 5.3, seam: 0, cabW: 0.48, cabH: 0.48 };
 const ledMats = new Set();
 export function setLedLook(look) {
   Object.assign(LED_LOOK, look);
