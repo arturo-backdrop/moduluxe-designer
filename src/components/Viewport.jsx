@@ -2026,15 +2026,77 @@ export default function Viewport({ config, floorSize, sceneItems, onSceneItemsCh
     const offImages = onImagesChanged(() => { gfxDirty = true; });
     setMaxTexture(renderer.capabilities.maxTextureSize);
 
+    // Graphic mode: models standing between the camera and the graphic's faces turn see-through so they never hide where the graphic goes.
+    // View-only: swaps materials for faded clones on the meshes and puts the originals back on exit, on rebuild and during captures.
+    const gfxFade = new Map();   // mesh -> original material(s)
+    let gfxFadeKey = '', gfxFadeCam = '';
+    const gfxFadeMats = new Map();
+    function gfxFadedMat(m) {
+      let f = gfxFadeMats.get(m);
+      if (!f) { f = m.clone(); f.transparent = true; f.opacity = 0.14; f.depthWrite = false; gfxFadeMats.set(m, f); }
+      return f;
+    }
+    function gfxUnfade() {
+      if (!gfxFade.size && !gfxFadeKey) return;
+      for (const [mesh, orig] of gfxFade) { mesh.material = orig; delete mesh.userData.gfxFaded; }
+      gfxFade.clear(); gfxFadeKey = ''; gfxFadeCam = '';
+      gfxFadeMats.forEach(m => m.dispose()); gfxFadeMats.clear();
+    }
+    function gfxUpdateFade(force) {
+      const edit = gfxEditRef.current;
+      if (!edit || !gfxGraph || captureBusy) { gfxUnfade(); return; }
+      const cs = camera.position.x.toFixed(2) + ',' + camera.position.y.toFixed(2) + ',' + camera.position.z.toFixed(2) + '|' + edit.key;
+      if (!force && cs === gfxFadeCam) return;
+      gfxFadeCam = cs;
+      const set = gfxGraph.setOfKey.get(edit.key), keys = set ? set.keys : [edit.key];
+      const own = new Set(keys.map(k => splitKey(k).uid));
+      const blockers = new Set(), ray = new THREE.Raycaster(), dir = new THREE.Vector3(), pt = new THREE.Vector3();
+      itemGroup.updateMatrixWorld(true);
+      for (const k of keys) {
+        const g = gfxGraph.geo.get(k); if (!g) continue;
+        const c = gfxFaceCenter(g), hMid = g.down ? 0 : (g.bot + g.top) / 2;
+        const pts = [c];
+        if (!g.down) for (const fy of [0.15, 0.5, 0.85]) for (const fx of [0.1, 0.5, 0.9]) {
+          pt.copy(g.L).lerp(g.R, fx).addScaledVector(g.n, 0.03); pt.y = g.bot + (g.top - g.bot) * fy; pts.push(pt.clone());
+        }
+        for (const p of pts) {
+          dir.copy(p).sub(camera.position); const dist = dir.length(); dir.normalize();
+          ray.set(camera.position, dir); ray.far = dist - 0.02;
+          for (const h of ray.intersectObjects(itemGroup.children, true)) {
+            if (h.object.userData.isMeta || h.object.userData.isWallOutline || !h.object.visible) continue;
+            let o = h.object; while (o && o.parent !== itemGroup) o = o.parent;
+            if (o && !own.has(o.userData.uid) && o.userData.uid != null) blockers.add(o.userData.uid);
+          }
+        }
+      }
+      const fk = [...blockers].sort().join(',');
+      if (fk === gfxFadeKey && !force) return;
+      gfxUnfade(); gfxFadeKey = fk || '-'; gfxFadeCam = cs;
+      for (const root of itemGroup.children) {
+        if (!blockers.has(root.userData.uid)) continue;
+        root.traverse(o => {
+          if (!o.isMesh || o.userData.isMeta || o.userData.isWallOutline || !o.material) return;
+          gfxFade.set(o, o.material); o.userData.gfxFaded = true;
+          o.material = Array.isArray(o.material) ? o.material.map(gfxFadedMat) : gfxFadedMat(o.material);
+        });
+      }
+      wake(100);
+    }
+    let captureBusy = false;
+
     function gfxFrame(now) {
       const sig = graphSignature(itemGroup, itemsRef.current);
+      let rebuilt = false;
       if (gfxDirty || sig !== gfxSig) {
+        gfxUnfade();   // graphics swap fabric materials: start from the originals, fade again afterwards
+        rebuilt = true;
         gfxDirty = false; gfxSig = sig;
         gfxGraph = buildGraph(itemGroup, itemsRef.current);
         applyGraph(itemGroup, itemsRef.current, gfxGraph);
         if (gfxEditRef.current) gfxRebuildBadges();
         gfxSubs.forEach(fn => fn(gfxGraph));
       }
+      gfxUpdateFade(rebuilt);
       if (tickGraphics(itemGroup, now)) wake(100);   // keep drawing while a sweep plays
       const editGeo = gfxEditRef.current && gfxGraph ? gfxGraph.geo.get(gfxEditRef.current.key) : null;
       controls.maxPolarAngle = editGeo && editGeo.down ? 2.4 : Math.PI / 2 - 0.03;   // under a canopy the camera has to look up at it
@@ -2174,7 +2236,7 @@ export default function Viewport({ config, floorSize, sceneItems, onSceneItemsCh
       raycaster.setFromCamera(gfxNdc, camera);
       if (!gfxGraph) return null;
       for (const h of raycaster.intersectObjects(itemGroup.children, true)) {
-        if (h.object.userData.isMeta || h.object.userData.isWallOutline || !h.object.visible) continue;   // selection helpers / hidden meshes are not surfaces
+        if (h.object.userData.isMeta || h.object.userData.isWallOutline || h.object.userData.gfxFaded || !h.object.visible) continue;   // selection helpers / hidden / faded-out meshes are not surfaces
         let c = h.object; while (c && c.parent !== itemGroup) c = c.parent;
         if (!c || !c.userData.gfxEligible) return null;
         const mat = Array.isArray(h.object.material) ? h.object.material[h.face.materialIndex] : h.object.material;
@@ -2944,6 +3006,7 @@ export default function Viewport({ config, floorSize, sceneItems, onSceneItemsCh
         const cv = canvasRef.current;
         if (!cv) return null;
         quality.forceHigh();
+        captureBusy = true; gfxUnfade();
         const size   = renderer.getSize(new THREE.Vector2());
         const basePr = renderer.getPixelRatio();
         const r      = viewfinderRect(size.x, size.y);
@@ -2965,6 +3028,7 @@ export default function Viewport({ config, floorSize, sceneItems, onSceneItemsCh
           renderer.autoClear = true;
           if (renderer.getPixelRatio() !== basePr) renderer.setPixelRatio(basePr);
           handleGroup.visible = prevHandles;
+          captureBusy = false; gfxFadeCam = '';
           quality.restore();
           wake();
         }
