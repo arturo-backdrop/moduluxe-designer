@@ -71,7 +71,7 @@ const FRAGMENT_LED = `
     float avg = min(1.0, 4.0 * uLedDot * uLedDot);
     float mask = mix(dotM, avg, smoothstep(0.35, 0.9, max(aa.x, aa.y)));
     float edge = min(uLedCab.x * 0.5 - abs(vGfxPos.x), min(vGfxPos.y, uLedCab.y - vGfxPos.y));
-    float seam = smoothstep(0.0, uLedSeam, edge);
+    float seam = uLedSeam > 0.0 ? smoothstep(0.0, uLedSeam, edge) : 1.0;
     vec3 screen = mix(vec3(0.015), gfxCol, gfxA);                                         // no content: a dark, switched-off screen
     vec3 lit = screen * mask * seam * uLedGlow;
     totalEmissiveRadiance = mix(totalEmissiveRadiance, lit, front);
@@ -81,7 +81,7 @@ const FRAGMENT_LED_OUT = '  outgoingLight = mix(outgoingLight, totalEmissiveRadi
 const FRAGMENT_LIT_OUT = '  outgoingLight = mix(outgoingLight, totalEmissiveRadiance, litA);   // no reflections of the scene lights on a light source\n#include <opaque_fragment>';
 export const LIT_GLOW = 1;
 /** Look of the LED cabinets. Change it at runtime with setLedLook(): every LED material follows. */
-export const LED_LOOK = { pitch: 0.008, dot: 0.40, glow: 1.15, seam: 0.002, cabW: 0.48, cabH: 0.48 };
+export const LED_LOOK = { pitch: 0.008, dot: 0.40, glow: 1.15, seam: 0, cabW: 0.48, cabH: 0.48 };
 const ledMats = new Set();
 export function setLedLook(look) {
   Object.assign(LED_LOOK, look);
