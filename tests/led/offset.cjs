@@ -24,7 +24,7 @@ const PORT=4183, OUT=process.argv[2]||'/home/user/demo/out_stack'; fs.mkdirSync(
      const floorHit=(sx,sy)=>{const nx=(sx-cv.left)/cv.width*2-1,ny=-((sy-cv.top)/cv.height*2-1);const o=new THREE.Vector3(nx,ny,0.5).unproject(camera);const d=o.sub(camera.position).normalize();const t=-camera.position.y/d.y;return camera.position.clone().addScaledVector(d,t);};
      const start=scr(new THREE.Vector3(it.position.x,it.position.y+0.24,it.position.z+0.03));const H0=floorHit(...start);
      const wantHit=new THREE.Vector3(tx-it.position.x+H0.x,0,tz-it.position.z+H0.z);const end=scr(wantHit);return {start,end};},{uid,tx,tz});
-   await page.mouse.move(...pts.start); await page.mouse.down(); await page.mouse.move((pts.start[0]+pts.end[0])/2,(pts.start[1]+pts.end[1])/2,{steps:4}); await page.mouse.move(...pts.end,{steps:6}); await page.waitForTimeout(150); await page.mouse.up(); await page.waitForTimeout(500);
+   await page.mouse.move(...pts.start); await page.mouse.down(); await page.mouse.move((pts.start[0]+pts.end[0])/2,(pts.start[1]+pts.end[1])/2,{steps:4}); await page.mouse.move(...pts.end,{steps:6}); await page.waitForTimeout(150); if(process.env.DBG) console.log("BEFORE UP",await pos()); await page.mouse.up(); await page.waitForTimeout(500);
  }
  if(process.env.ROWS) {await page.evaluate((n)=>window.__moduluxe.eng().applyArray('L1',2,0,n),+process.env.ROWS); await page.waitForTimeout(2000);}
  console.log('ROT',ROT,'LROT',LROT); console.log(await pos());

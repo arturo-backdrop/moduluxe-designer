@@ -175,7 +175,8 @@ function pairOK(dObj, dName, sObj, sName) {
   const a = snapKind(dName), b = snapKind(sName);
   if (ds && ss) return (a === 'LM' && b === 'RM') || (a === 'RM' && b === 'LM') || (a === 'TM' && b === 'BM') || (a === 'BM' && b === 'TM');
   if (ds && a === 'BM' && b === 'TM') return true;                                   // an LED can sit on top of any panel
-  return (a === 'LM' || a === 'RM') && (b === 'LM' || b === 'RM');
+  if (ds || ss) return (a === 'LM' && b === 'RM') || (a === 'RM' && b === 'LM');        // sideways, opposite sides only (never RM on RM: it would sink the LED into the panel)
+  return true;
 }
 /**
  * Where the top of a model is, as a snap point an LED can sit on (the model's own snap_TM when it has one; otherwise the middle of the top of its solid meshes).
@@ -1499,14 +1500,21 @@ export default function Viewport({ config, floorSize, sceneItems, onSceneItemsCh
       if (ledMembers.length) {
         let baseY = bestPair && bestSnapDist < SOCKET_SNAP_R ? Math.max(0, bestPair.pairY || 0) : 0;
         if (!(bestPair && bestSnapDist < SOCKET_SNAP_R)) {
-          // no snap: an LED that overlaps another model on the floor climbs onto that model's box (its top), wherever it overlaps
+          // no snap: an LED that overlaps another model on the floor (or leans against a thin sheet of it) climbs onto that model's box (its top), wherever it overlaps;
+          const MARGIN = 0.12;
           for (const [m] of ledMembers) {
             const mb = solidBox(m);
             for (const o of itemGroup.children) {
               if (draggingUids.has(o.userData.uid) || isStackable(o) || o.userData.isMeta) continue;
               for (const ob of modelBoxes(o)) {
-                if (Math.min(mb.max.x, ob.max.x) - Math.max(mb.min.x, ob.min.x) < 0.02 || Math.min(mb.max.z, ob.max.z) - Math.max(mb.min.z, ob.min.z) < 0.01) continue;
-                baseY = Math.max(baseY, ob.max.y - relY(m));
+                const thinX = ob.max.x - ob.min.x < 0.1, thinZ = ob.max.z - ob.min.z < 0.1;
+                const ox = Math.min(mb.max.x, ob.max.x) - Math.max(mb.min.x, ob.min.x) + (thinX ? MARGIN : 0);
+                const oz = Math.min(mb.max.z, ob.max.z) - Math.max(mb.min.z, ob.min.z) + (thinZ ? MARGIN : 0);
+                if (ox < 0.02 || oz < 0.01) continue;
+                const y = ob.max.y - relY(m);
+                if (y > baseY) {
+                  baseY = y;
+                }
               }
             }
           }
