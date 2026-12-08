@@ -197,10 +197,23 @@ function autoTopSnap(o) {
   if (!any) return null;
   return (o.userData.autoTop = { name: 'snap_TM_auto', x: (box.min.x + box.max.x) / 2, y: box.max.y, z: (box.min.z + box.max.z) / 2 });
 }
-/** World box of a model's solid meshes, cached while it does not move (it is the "collision box" an LED climbs onto). */
-function modelBox(o) {
+/**
+ * World boxes of a model's solid meshes, one per mesh, cached while it does not move (the "collision boxes" an LED climbs onto). Per mesh and not one box for the
+ * whole model: a panel's feet stick out in front of its sheet and must not lift an LED that is merely standing in front of the panel.
+ */
+function modelBoxes(o) {
   const key = `${o.position.x}|${o.position.y}|${o.position.z}|${o.rotation.y}|${o.scale.x}|${o.children.length}`;
-  if (o.userData._boxKey !== key) { o.userData._box = solidBox(o); o.userData._boxKey = key; }
+  if (o.userData._boxKey !== key) {
+    o.updateWorldMatrix(true, true);
+    const list = [];
+    o.traverse((m) => {
+      if (!m.isMesh || m.userData.isMeta || m.userData.isEmissivePlane || m.userData.isPlaceholder) return;
+      for (let q = m; q && q !== o.parent; q = q.parent) if (q.visible === false) return;
+      const b = new THREE.Box3().setFromObject(m);
+      if (!b.isEmpty() && b.max.y > 0.03) list.push(b);   // feet and floor-level slivers are not something to climb onto
+    });
+    o.userData._box = list; o.userData._boxKey = key;
+  }
   return o.userData._box;
 }
 /** The snap points a dragged object can join on `staticObj`: its own, plus (for a dragged LED) the top of a model that has no snap_TM. */
@@ -1397,6 +1410,7 @@ export default function Viewport({ config, floorSize, sceneItems, onSceneItemsCh
             const { x: wx, z: wz } = snapWorld(staticObj, sp);
             dragSnapPts.forEach(dp => {
               if (!pairOK(dp.obj, dp.name, staticObj, sp.name)) return;
+              if (isStackable(dp.obj) && !isStackable(staticObj) && relY(dp.obj) > 0.001) return;   // only the lowest LEDs of a group rest on another model (an upper row would sink the group into it)
               let dist = Math.sqrt((dp.x - wx) ** 2 + (dp.z - wz) ** 2), pairY = 0;
               if (isStackable(dp.obj)) {
                 // a dragged LED: the group lands at the height that puts this snap point on the static one's (pairY is the height of the group's lowest LED);
@@ -1490,9 +1504,10 @@ export default function Viewport({ config, floorSize, sceneItems, onSceneItemsCh
             const mb = solidBox(m);
             for (const o of itemGroup.children) {
               if (draggingUids.has(o.userData.uid) || isStackable(o) || o.userData.isMeta) continue;
-              const ob = modelBox(o);
-              if (ob.isEmpty() || Math.min(mb.max.x, ob.max.x) - Math.max(mb.min.x, ob.min.x) < 0.02 || Math.min(mb.max.z, ob.max.z) - Math.max(mb.min.z, ob.min.z) < 0.01) continue;
-              baseY = Math.max(baseY, ob.max.y - relY(m));
+              for (const ob of modelBoxes(o)) {
+                if (Math.min(mb.max.x, ob.max.x) - Math.max(mb.min.x, ob.min.x) < 0.02 || Math.min(mb.max.z, ob.max.z) - Math.max(mb.min.z, ob.min.z) < 0.01) continue;
+                baseY = Math.max(baseY, ob.max.y - relY(m));
+              }
             }
           }
         }
