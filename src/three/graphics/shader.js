@@ -21,6 +21,7 @@ uniform float uHas, uOpacity, uReveal, uStripW, uS0, uHalfW, uMid;
 uniform vec2 uCenter, uSize;
 uniform vec3 uN, uAxis, uCenterP, uUp;
 uniform float uVOff, uRot, uGlow;
+uniform float uLitGain;
 uniform float uLed, uLedPitch, uLedDot, uLedGlow, uLedSeam;
 uniform vec2 uLedCab;`;
 
@@ -52,10 +53,12 @@ const FRAGMENT_BODY = `vec3 gfxCol = vec3(0.0); float gfxA = 0.0;
 // with no scene light added to it, and the material skips tone mapping (see `patchMaterial`), because ACES washed light saturated colours out.
 export const LIT_EMISSIVE_INTENSITY = 4.0;               // = EM_INTENSITY in Viewport.jsx, which sets it on the lit materials
 const FRAGMENT_EMISSIVE = `
+  // brighter light source without clipping whites: scale the colour as a whole, capped so the largest channel stays <= 1 (keeps the hue)
+  #define min_gain(c) ((c) * uLitGain / max(1.0, max((c).r, max((c).g, (c).b)) * uLitGain))
   vec3 ownCol = emissive / ${LIT_EMISSIVE_INTENSITY.toFixed(1)};                     // three hands the shader emissive x emissiveIntensity
   float hasLight = step(0.001, max(ownCol.r, max(ownCol.g, ownCol.b)));
   float litA = step(0.5, uGlow) * max(gfxA, hasLight);
-  totalEmissiveRadiance = mix(totalEmissiveRadiance, mix(ownCol, gfxCol, gfxA), litA);
+  totalEmissiveRadiance = mix(totalEmissiveRadiance, min_gain(mix(ownCol, gfxCol, gfxA)), litA);
   diffuseColor.rgb *= 1.0 - litA;`;
 
 // LED cabinet look (demo): the image is shown as a grid of round-ish pixels (pitch in metres), emitted as light, with a dark seam at
@@ -82,6 +85,9 @@ const FRAGMENT_LED = `
 const FRAGMENT_LED_OUT = '  outgoingLight = mix(outgoingLight, totalEmissiveRadiance, step(0.5, uLed) * step(0.5, normalize(vGfxN).z));   // a screen emits: no reflection of the scene lights\n#include <opaque_fragment>';
 const FRAGMENT_LIT_OUT = '  outgoingLight = mix(outgoingLight, totalEmissiveRadiance, litA);   // no reflections of the scene lights on a light source\n#include <opaque_fragment>';
 export const LIT_GLOW = 1;
+export const LIT_LOOK = { gain: 1.0 };
+const litMats = new Set();
+export function setLitLook(look) { Object.assign(LIT_LOOK, look); litMats.forEach((m) => { const u = matU.get(m); if (u) u.uLitGain.value = LIT_LOOK.gain; }); }
 /** Look of the LED cabinets. Change it at runtime with setLedLook(): every LED material follows. */
 export const LED_LOOK = { pitch: 0.008, dot: 0.40, glow: 2.6, seam: 0, cabW: 0.48, cabH: 0.48 };
 const ledMats = new Set();
@@ -102,12 +108,12 @@ export function patchMaterial(mat, meshToCont) {
     uGfx: { value: blankTex }, uHas: { value: 0 }, uOpacity: { value: 1 }, uReveal: { value: 1 }, uStripW: { value: 1 },
     uCenter: { value: new THREE.Vector2() }, uSize: { value: new THREE.Vector2(1, 1) },
     uS0: { value: 0 }, uHalfW: { value: 0.5 }, uMid: { value: -1e9 },
-    uUp: { value: new THREE.Vector3(0, 1, 0) }, uVOff: { value: 0 }, uRot: { value: 0 }, uGlow: { value: mat.name === EMISSIVE_MAT ? LIT_GLOW : 0 }, uN: { value: new THREE.Vector3(0, 0, 1) }, uAxis: { value: new THREE.Vector3(1, 0, 0) }, uCenterP: { value: new THREE.Vector3() },
+    uUp: { value: new THREE.Vector3(0, 1, 0) }, uVOff: { value: 0 }, uRot: { value: 0 }, uLitGain: { value: LIT_LOOK.gain }, uGlow: { value: mat.name === EMISSIVE_MAT ? LIT_GLOW : 0 }, uN: { value: new THREE.Vector3(0, 0, 1) }, uAxis: { value: new THREE.Vector3(1, 0, 0) }, uCenterP: { value: new THREE.Vector3() },
     uMeshToCont: { value: meshToCont },
     uLed: { value: 0 }, uLedPitch: { value: LED_LOOK.pitch }, uLedDot: { value: LED_LOOK.dot }, uLedGlow: { value: LED_LOOK.glow }, uLedSeam: { value: LED_LOOK.seam }, uLedCab: { value: new THREE.Vector2(LED_LOOK.cabW, LED_LOOK.cabH) },
   };
   matU.set(mat, u);
-  mat.customProgramCacheKey = () => 'moduluxe-panel-gfx16-led';
+  mat.customProgramCacheKey = () => 'moduluxe-panel-gfx17-led';
   mat.onBeforeCompile = (sh) => {
     Object.assign(sh.uniforms, u);
     sh.vertexShader = sh.vertexShader
@@ -119,6 +125,6 @@ export function patchMaterial(mat, meshToCont) {
       .replace('#include <emissivemap_fragment>', `#include <emissivemap_fragment>\n${FRAGMENT_EMISSIVE}${FRAGMENT_LED}`)
       .replace('#include <opaque_fragment>', FRAGMENT_LIT_OUT.replace('#include <opaque_fragment>', FRAGMENT_LED_OUT));
   };
-  if (mat.name === EMISSIVE_MAT) mat.toneMapped = false;   // a light source shows its colour as is
+  if (mat.name === EMISSIVE_MAT) { mat.toneMapped = false; litMats.add(mat); }   // a light source shows its colour as is
   mat.needsUpdate = true;
 }
