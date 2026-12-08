@@ -1501,20 +1501,15 @@ export default function Viewport({ config, floorSize, sceneItems, onSceneItemsCh
         let baseY = bestPair && bestSnapDist < SOCKET_SNAP_R ? Math.max(0, bestPair.pairY || 0) : 0;
         if (!(bestPair && bestSnapDist < SOCKET_SNAP_R)) {
           // no snap: an LED that overlaps another model on the floor (or leans against a thin sheet of it) climbs onto that model's box (its top), wherever it overlaps;
-          const MARGIN = 0.12;
+          // the LED's middle must be over the box (any overlap at all used to lift it while it was really beside the model); against a thin sheet (a panel) 12 cm of play
           for (const [m] of ledMembers) {
-            const mb = solidBox(m);
+            const mb = solidBox(m), cx = (mb.min.x + mb.max.x) / 2, cz = (mb.min.z + mb.max.z) / 2;
             for (const o of itemGroup.children) {
               if (draggingUids.has(o.userData.uid) || isStackable(o) || o.userData.isMeta) continue;
               for (const ob of modelBoxes(o)) {
-                const thinX = ob.max.x - ob.min.x < 0.1, thinZ = ob.max.z - ob.min.z < 0.1;
-                const ox = Math.min(mb.max.x, ob.max.x) - Math.max(mb.min.x, ob.min.x) + (thinX ? MARGIN : 0);
-                const oz = Math.min(mb.max.z, ob.max.z) - Math.max(mb.min.z, ob.min.z) + (thinZ ? MARGIN : 0);
-                if (ox < 0.02 || oz < 0.01) continue;
-                const y = ob.max.y - relY(m);
-                if (y > baseY) {
-                  baseY = y;
-                }
+                const tx = ob.max.x - ob.min.x < 0.1 ? 0.12 : 0.02, tz = ob.max.z - ob.min.z < 0.1 ? 0.12 : 0.02;
+                if (cx < ob.min.x - tx || cx > ob.max.x + tx || cz < ob.min.z - tz || cz > ob.max.z + tz) continue;
+                baseY = Math.max(baseY, ob.max.y - relY(m));
               }
             }
           }
