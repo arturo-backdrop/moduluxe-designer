@@ -1,5 +1,5 @@
 // The graph: everything the editor and the shader need, computed from the live scene, and pushing it into the materials.
-import { MIN_FACE, faceKey, splitKey, baseFace, gfxPose } from './common.js';
+import { MIN_FACE, isPole, faceKey, splitKey, baseFace, gfxPose } from './common.js';
 import { faceGeo } from './faces.js';
 import { components, layout } from './layout.js';
 import { getImage, glowColorOf } from './store.js';
@@ -18,7 +18,7 @@ export function buildGraph(itemGroup, items) {
     for (const [face, F] of Object.entries(c.userData.gfxFaces)) {
       if (!F.mats.length) continue;
       const g = faceGeo(c, face), direction = baseFace(face);
-      if (g.w < MIN_FACE && direction !== 'front' && direction !== 'back') continue;   // the clipped edge of a door leaf
+      if (g.w < MIN_FACE && !isPole(c.userData.modelId) && direction !== 'front' && direction !== 'back') continue;   // the clipped edge of a door leaf
       geo.set(faceKey(uid, face), g);
     }
   }

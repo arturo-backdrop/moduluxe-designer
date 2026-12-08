@@ -7,7 +7,7 @@
 //   (x for front/back, z for sides); plane: x of a side wall; zc: z of a front/back face.
 // `faceGeo` then turns a face into world coordinates for the editor.
 import * as THREE from 'three';
-import { FACES, FACE_DEF, PAINT_MAT, SIDED, NOSNAP, ON_FABRIC, CARVE, HORIZONTAL, LIGHTBOX, CONSOLE, fabricOf, MAX_SLAB, MIN_FACE, baseFace, isSide } from './common.js';
+import { FACES, FACE_DEF, PAINT_MAT, SIDED, NOSNAP, isPole, ON_FABRIC, CARVE, HORIZONTAL, LIGHTBOX, CONSOLE, fabricOf, MAX_SLAB, MIN_FACE, baseFace, isSide } from './common.js';
 import { matU, matCenter, patchMaterial, markLed } from './shader.js';
 
 const emptyFace = () => ({ mats: [], meshes: [], top: 0, bot: Infinity, lo: Infinity, hi: -Infinity, plane: 0, zc: 0, vlo: Infinity, vhi: -Infinity, yc: 0 });   // vlo/vhi/yc: depth and height of a horizontal face
@@ -193,7 +193,7 @@ function splitConsole(m, container, mc) {
 
 // ── collecting the faces of a model ──────────────────────
 const paintMaterialsOf = (m, name = PAINT_MAT) => (Array.isArray(m.material) ? m.material : [m.material]).filter((mat) => mat && mat.name === name);
-const isSliver = (face, box) => isSide(face) && box.max.z - box.min.z < MIN_FACE;   // the edge of a door leaf, not a panel
+const isSliver = (face, box, pole) => !pole && isSide(face) && box.max.z - box.min.z < MIN_FACE;   // the edge of a door leaf, not a panel
 
 /**
  * Sort every fabric piece of the model into its face.
@@ -201,6 +201,7 @@ const isSliver = (face, box) => isSide(face) && box.max.z - box.min.z < MIN_FACE
  */
 function collectFaces(container, meshes, { sided, zFront, zBack, only, horizontal, lightbox, console: isConsole, matName }) {
   const faces = Object.fromEntries(FACES.map((f) => [f, emptyFace()]));
+  const pole = isPole(container.userData.modelId);                                                              // a corner pole: narrow on purpose, every side is a face
   if (horizontal || lightbox) faces.down = emptyFace();
 
   // the middle of the fabric, to tell the outside of a shell from its lining
@@ -277,10 +278,10 @@ function collectFaces(container, meshes, { sided, zFront, zBack, only, horizonta
         if (parts.length) continue;                                                                               // (a mesh with no table in it is a flat panel: handled below)
       }
       const carved = m.userData.gfxFace;
-      if (carved) { if (!isSliver(carved, box)) put(carved, m, mat, mc, box); else cap(m, mat, mc, box); continue; }                         // carved out of a shell earlier
-      if (!only && box.max.z - box.min.z <= MAX_SLAB) { put((box.min.z + box.max.z) / 2 >= 0 ? 'front' : 'back', m, mat, mc, box); continue; }   // flat panel
+      if (carved) { if (!isSliver(carved, box, pole)) put(carved, m, mat, mc, box); else cap(m, mat, mc, box); continue; }                         // carved out of a shell earlier
+      if (!only && !pole && box.max.z - box.min.z <= MAX_SLAB) { put((box.min.z + box.max.z) / 2 >= 0 ? 'front' : 'back', m, mat, mc, box); continue; }   // flat panel
       if (!sided) continue;                                                                                      // a deep box (counter): not a panel face
-      if (!only && box.max.x - box.min.x <= MAX_SLAB) {                                                          // a flat side wall
+      if (!only && !pole && box.max.x - box.min.x <= MAX_SLAB) {                                                          // a flat side wall
         if (box.max.z - box.min.z >= MIN_FACE) put(slotFor((box.min.x + box.max.x) / 2 >= center.x ? 'right' : 'left', box), m, mat, mc, box);
         else cap(m, mat, mc, box);
         continue;
@@ -289,12 +290,12 @@ function collectFaces(container, meshes, { sided, zFront, zBack, only, horizonta
       for (const sm of splitShell(m, container, mc, center, only)) {                                                   // a deep shell: carve its outer faces
         sm.geometry.computeBoundingBox();
         const smc = toCont(sm, container), sb = sm.geometry.boundingBox.clone().applyMatrix4(smc);
-        if (!isSliver(sm.userData.gfxFace, sb)) put(sm.userData.gfxFace, sm, sm.material, smc, sb); else cap(sm, sm.material, smc, sb);
+        if (!isSliver(sm.userData.gfxFace, sb, pole)) put(sm.userData.gfxFace, sm, sm.material, smc, sb); else cap(sm, sm.material, smc, sb);
       }
     }
   }
   for (const [id, F] of Object.entries(faces)) {                                                                  // a side face narrower than MIN_FACE is dropped by the graph: cap it too
-    if (!isSide(id) || !F.mats.length || F.hi - F.lo >= MIN_FACE) continue;
+    if (pole || !isSide(id) || !F.mats.length || F.hi - F.lo >= MIN_FACE) continue;
     F.mats.forEach((mat, i) => caps.push({ mat, z: F.zc }));
     faces[id] = emptyFace();
   }
