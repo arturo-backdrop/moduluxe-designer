@@ -196,7 +196,7 @@ function buildCardHTML(modelName, activeBtnId, buttons, socketStates, currentCol
           <button id="rm_rows_inc" style="width:26px;height:26px;border-radius:50%;border:none;background:#f0f0f0;font-size:16px;cursor:pointer;">+</button>
         </div>
       </div>` : ''}
-      <div>
+      ${stackable ? '' : `      <div>
         <div style="font-size:9px;color:#6b6b6b;margin-bottom:4px;">Spacing (${u.label})</div>
         <div style="display:flex;align-items:center;gap:8px;">
           <button id="rm_sp_dec" style="width:26px;height:26px;border-radius:50%;border:none;background:#f0f0f0;font-size:16px;cursor:pointer;">&#8722;</button>
@@ -204,6 +204,7 @@ function buildCardHTML(modelName, activeBtnId, buttons, socketStates, currentCol
           <button id="rm_sp_inc" style="width:26px;height:26px;border-radius:50%;border:none;background:#f0f0f0;font-size:16px;cursor:pointer;">+</button>
         </div>
       </div>
+      `}
       <div style="border-top:1px solid #f0f0f0;padding-top:8px;">
         <div style="font-size:9px;color:#6b6b6b;margin-bottom:5px;">Units</div>
         <div style="display:flex;gap:4px;">

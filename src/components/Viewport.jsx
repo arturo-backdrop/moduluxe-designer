@@ -2782,6 +2782,7 @@ export default function Viewport({ config, floorSize, sceneItems, onSceneItemsCh
       const groupId = `arr_${uid}`;
       source.userData.groupId = groupId;
 
+      if (isStackable(source)) gap = 0;                              // LED cabinets always sit flush: no spacing
       rows = isStackable(source) ? Math.max(1, rows || 1) : 1;     // only the LED panels repeat upwards too
       if (count <= 1 && rows <= 1) {
         source.userData.groupId = null;
@@ -2812,7 +2813,9 @@ export default function Viewport({ config, floorSize, sceneItems, onSceneItemsCh
         if (p < minP) minP = p;
         if (p > maxP) maxP = p;
       });
-      const objW = maxP - minP, objH = box.max.y - box.min.y;
+      // measured at full size: after a reload the source can still be growing in its spawn animation (it was measured tiny, and the row came out squeezed or gapped)
+      const sc = source.scale.x > 0.0001 ? source.scale.x : 1;
+      const objW = (maxP - minP) / sc, objH = (box.max.y - box.min.y) / sc;
       const step = objW + gap, stepY = objH + gap;
 
       // Create Three.js clones — mark out-of-bounds ones with red ghost material
