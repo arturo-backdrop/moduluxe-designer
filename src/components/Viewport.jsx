@@ -1914,7 +1914,7 @@ export default function Viewport({ config, floorSize, sceneItems, onSceneItemsCh
         initialRotY: sourceObj.rotation.y,
         initialColor: savedItem?.color || null,
         initialArrayState: savedItem?.groupId && !isPresetGrp
-          ? { count: itemsRef.current.filter(i=>i.groupId===savedItem.groupId).length, spacing: savedItem?.arrayGap || 0 }
+          ? { count: itemsRef.current.filter(i=>i.groupId===savedItem.groupId && !(i.arrayRow > 0)).length, rows: savedItem?.rows || 1, spacing: savedItem?.arrayGap || 0 }
           : null,
         toggleMeshes, socketPositions,
         itemType: isPresetGrp ? 'preset_group' : null,
@@ -2680,7 +2680,7 @@ export default function Viewport({ config, floorSize, sceneItems, onSceneItemsCh
     // Array — distribute copies in +X with gap between bounding boxes
     const arrayGroups = new Map(); // sourceUid -> [cloneUids]
 
-    function applyArray(uid, count, gap) {
+    function applyArray(uid, count, gap, rows = 1) {
       const source = itemGroup.children.find(x=>x.userData.uid===uid);
       if (!source) return;
 
@@ -2695,12 +2695,13 @@ export default function Viewport({ config, floorSize, sceneItems, onSceneItemsCh
       const groupId = `arr_${uid}`;
       source.userData.groupId = groupId;
 
-      if (count <= 1) {
+      rows = isStackable(source) ? Math.max(1, rows || 1) : 1;     // only the LED panels repeat upwards too
+      if (count <= 1 && rows <= 1) {
         source.userData.groupId = null;
         // Remove clones from sceneItems immediately (before sync runs)
         const updated = itemsRef.current
           .filter(i => !(i.isArrayClone && i.arrayParent === uid))
-          .map(i => i.uid === uid ? { ...i, count: 1, arrayGap: undefined, groupId: null } : i);
+          .map(i => i.uid === uid ? { ...i, count: 1, rows: undefined, arrayGap: undefined, groupId: null } : i);
         itemsRef.current = updated; // update ref immediately to prevent sync from re-adding
         onChangeRef.current?.(updated);
         return;
@@ -2724,17 +2725,19 @@ export default function Viewport({ config, floorSize, sceneItems, onSceneItemsCh
         if (p < minP) minP = p;
         if (p > maxP) maxP = p;
       });
-      const objW = maxP - minP;
-      const step = objW + gap;
+      const objW = maxP - minP, objH = box.max.y - box.min.y;
+      const step = objW + gap, stepY = objH + gap;
 
       // Create Three.js clones — mark out-of-bounds ones with red ghost material
       const OOB_MAT = new THREE.MeshStandardMaterial({
         color: 0xff3333, transparent: true, opacity: 0.35,
         depthWrite: false,
       });
-      const newClones = [];
-      for (let i = 1; i < count; i++) {
-        const cuid = `${uid}_arr_${i}`;
+      const newClones = [], cloneMeta = new Map();      // meta: where each copy sits in the grid (column i, row r)
+      for (let r = 0; r < rows; r++) for (let i = 0; i < count; i++) {
+        if (i === 0 && r === 0) continue;
+        const cuid = r === 0 ? `${uid}_arr_${i}` : `${uid}_arr_${i}_r${r}`;
+        cloneMeta.set(cuid, { i, r });
         const clone = source.clone(true);
         clone.userData.uid          = cuid;
         clone.userData.modelId      = source.userData.modelId;
@@ -2743,8 +2746,9 @@ export default function Viewport({ config, floorSize, sceneItems, onSceneItemsCh
         clone.userData.groupId      = groupId;
         const cx = source.position.x + dir.x * step * i;
         const cz = source.position.z + dir.z * step * i;
-        clone.position.set(cx, source.position.y, cz);
+        clone.position.set(cx, source.position.y + stepY * r, cz);
         clone.rotation.copy(source.rotation);
+        if (r > 0) syncLedFloorGlow(clone);
 
         // clone() shares materials with the source: give the fabric (and glow planes) its own, so each module
         // of the row can show its own piece of a graphic; ensurePanel patches them and finds the clone's faces
@@ -2786,15 +2790,16 @@ export default function Viewport({ config, floorSize, sceneItems, onSceneItemsCh
       // Update sceneItems (graphics of modules that were already in the row are kept)
       const prevGfx    = new Map(itemsRef.current.filter(i => i.isArrayClone && i.arrayParent === uid).map(i => [i.uid, i.gfx]));
       const filtered   = itemsRef.current.filter(i => !(i.isArrayClone && i.arrayParent === uid));
-      const withSource = filtered.map(i => i.uid === uid ? { ...i, count: 1, arrayGap: gap, groupId } : i);
-      const cloneItems = newClones.map((cuid, i) => ({
+      const withSource = filtered.map(i => i.uid === uid ? { ...i, count: 1, arrayGap: gap, groupId, ...(rows > 1 ? { rows } : { rows: undefined }) } : i);
+      const cloneItems = newClones.map((cuid) => { const { i, r } = cloneMeta.get(cuid); return ({
         uid: cuid, modelId: source.userData.modelId, count: 1,
-        x: source.position.x + dir.x * step * (i+1),
-        z: source.position.z + dir.z * step * (i+1),
+        x: source.position.x + dir.x * step * i,
+        z: source.position.z + dir.z * step * i,
+        ...(r > 0 ? { y: source.position.y + stepY * r, arrayRow: r } : (source.position.y ? { y: source.position.y } : {})),
         rotY: source.rotation.y,
         isArrayClone: true, arrayParent: uid, groupId,
         ...(prevGfx.get(cuid) ? { gfx: prevGfx.get(cuid) } : {}),
-      }));
+      }); });
       let next = [...withSource, ...cloneItems];
       // the row changed (or a graphic has not reached every module yet): spread the source's graphics and refit them
       const srcGfx = withSource.find(i => i.uid === uid)?.gfx;
@@ -3391,11 +3396,11 @@ export default function Viewport({ config, floorSize, sceneItems, onSceneItemsCh
       const cont = spawnContainer(item.modelId, item.uid, x, z, item.y || 0);
       // A Repeat row is saved as the source (count 1) plus its clone items: rebuild the clones once the model is loaded.
       // The clone items keep their graphics, so applyArray carries them over without refitting.
-      const rowCount = Math.max(item.count || 1, 1 + sceneItems.filter(i => i.isArrayClone && i.arrayParent === item.uid).length);
-      if (rowCount > 1) {
+      const rowCount = Math.max(item.count || 1, 1 + sceneItems.filter(i => i.isArrayClone && i.arrayParent === item.uid && !(i.arrayRow > 0)).length), rowsN = item.rows || 1;
+      if (rowCount > 1 || rowsN > 1) {
         eng.whenLoaded(cont).then(() => {
           if (!itemGroup.children.includes(cont)) return;
-          eng.applyArray?.(item.uid, rowCount, item.arrayGap ?? 0);
+          eng.applyArray?.(item.uid, rowCount, item.arrayGap ?? 0, rowsN);
         });
       }
     });

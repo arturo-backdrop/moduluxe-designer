@@ -920,6 +920,7 @@ function AppMain() {
                 initialArrayState={radialMenu.initialArrayState || null}
                 paintable={item?.paintable !== false}
                 graphic={!!viewportEngRef.current?.gfx?.isPanel(radialMenu.uid)}
+                stackable={/led_panel$/.test(radialMenu.modelId || '')}
                 itemType={radialMenu.itemType || null}
                 wallProps={radialMenu.wallProps || null}
                 initialActiveBtn={radialMenu.initialActiveBtn || null}
@@ -981,7 +982,7 @@ function AppMain() {
                       i.uid === radialMenu.uid ? { ...i, rotY: data.rotY } : i
                     ));
                   } else if (action === 'array') {
-                    viewportEngRef.current?.applyArray(radialMenu.uid, data.count, data.spacing);
+                    viewportEngRef.current?.applyArray(radialMenu.uid, data.count, data.spacing, data.rows || 1);
                   } else if (action === 'dup') {
                     const item = sceneItems.find(i => i.uid === radialMenu.uid);
                     if (item?.type === 'column') {

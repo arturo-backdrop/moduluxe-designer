@@ -107,7 +107,7 @@ const PRESET_COLORS = [
   '#2e7a52','#8b2e6b','#e0a020','#555555','#0f2d52',
 ];
 
-function buildCardHTML(modelName, activeBtnId, buttons, socketStates, currentColor='#3a6ea5', currentRotY=0, arrayState={count:1,spacing:0}, units='ft', wallProps=null) {
+function buildCardHTML(modelName, activeBtnId, buttons, socketStates, currentColor='#3a6ea5', currentRotY=0, arrayState={count:1,spacing:0}, units='ft', wallProps=null, stackable=false) {
   const UNITS_MAP = { m:{label:'m',factor:1}, ft:{label:'ft',factor:3.28084}, cm:{label:'cm',factor:100}, inch:{label:'in',factor:39.3701} };
   const u = UNITS_MAP[units] || UNITS_MAP.m;
   const spacingDisplay = (arrayState.spacing * u.factor).toFixed(units==='m'?2:1);
@@ -188,6 +188,14 @@ function buildCardHTML(modelName, activeBtnId, buttons, socketStates, currentCol
           <button id="rm_arr_inc" style="width:26px;height:26px;border-radius:50%;border:none;background:#f0f0f0;font-size:16px;cursor:pointer;">+</button>
         </div>
       </div>
+      ${stackable ? `<div>
+        <div style="font-size:9px;color:#6b6b6b;margin-bottom:4px;">Rows (up)</div>
+        <div style="display:flex;align-items:center;gap:8px;">
+          <button id="rm_rows_dec" style="width:26px;height:26px;border-radius:50%;border:none;background:#f0f0f0;font-size:16px;cursor:pointer;">&#8722;</button>
+          <span id="rm_rows_count" style="font-weight:900;font-size:20px;color:#1a1a1a;min-width:24px;text-align:center;">${arrayState.rows || 1}</span>
+          <button id="rm_rows_inc" style="width:26px;height:26px;border-radius:50%;border:none;background:#f0f0f0;font-size:16px;cursor:pointer;">+</button>
+        </div>
+      </div>` : ''}
       <div>
         <div style="font-size:9px;color:#6b6b6b;margin-bottom:4px;">Spacing (${u.label})</div>
         <div style="display:flex;align-items:center;gap:8px;">
@@ -357,7 +365,7 @@ function buildCardHTML(modelName, activeBtnId, buttons, socketStates, currentCol
 
 
 // ── React wrapper — pure DOM inside ──────────────────────────
-export default function RadialMenu({ x, y, modelName, sockets=[], onAction, onClose, wrapperRef, initialColor='#3a6ea5', initialRotY=0, units='ft', initialArrayState=null, itemType=null, wallProps=null, initialActiveBtn=null, paintable=true, graphic=false }) {
+export default function RadialMenu({ stackable=false, x, y, modelName, sockets=[], onAction, onClose, wrapperRef, initialColor='#3a6ea5', initialRotY=0, units='ft', initialArrayState=null, itemType=null, wallProps=null, initialActiveBtn=null, paintable=true, graphic=false }) {
   const rootRef     = useRef(null);
   const paintableRef = useRef(paintable);
   paintableRef.current = paintable;
@@ -371,7 +379,7 @@ export default function RadialMenu({ x, y, modelName, sockets=[], onAction, onCl
     buttons:[], btnEls:{}, circleEls:{}, cardEl:null,
     currentColor: initialColor,
     currentRotY:  initialRotY,
-    arrayState: initialArrayState ? { count: initialArrayState.count, spacing: initialArrayState.spacing } : { count: 1, spacing: 0 },
+    arrayState: initialArrayState ? { count: initialArrayState.count, rows: initialArrayState.rows || 1, spacing: initialArrayState.spacing } : { count: 1, rows: 1, spacing: 0 },
     socketStates: Object.fromEntries(sockets.map(s=>[s.name,{
       ...(s.behavior==='distribute' ? { spacing: 0.15, baseY: 0, count: 0 } : {}),
       ...(s.state||{})
@@ -383,7 +391,7 @@ export default function RadialMenu({ x, y, modelName, sockets=[], onAction, onCl
     unitsRef.current = units;
     const state = stateRef.current;
     if (state.cardEl && state.activeBtn) {
-      state.cardEl.innerHTML = buildCardHTML(modelName, state.activeBtn, state.buttons, state.socketStates, state.currentColor, state.currentRotY, state.arrayState, units, state.wallProps);
+      state.cardEl.innerHTML = buildCardHTML(modelName, state.activeBtn, state.buttons, state.socketStates, state.currentColor, state.currentRotY, state.arrayState, units, state.wallProps, stackable);
       state._bindCardEvents?.();
     }
   }, [units]);
@@ -456,7 +464,7 @@ export default function RadialMenu({ x, y, modelName, sockets=[], onAction, onCl
       state.activeBtn = id;
       // Update card HTML first so we can measure it
       if (state.cardEl) {
-        state.cardEl.innerHTML = buildCardHTML(modelName, state.activeBtn, state.buttons, state.socketStates, state.currentColor, state.currentRotY, state.arrayState, unitsRef.current, state.wallProps);
+        state.cardEl.innerHTML = buildCardHTML(modelName, state.activeBtn, state.buttons, state.socketStates, state.currentColor, state.currentRotY, state.arrayState, unitsRef.current, state.wallProps, stackable);
         bindCardEvents();
       }
       // Measure after browser renders the new card content
@@ -497,7 +505,7 @@ export default function RadialMenu({ x, y, modelName, sockets=[], onAction, onCl
 
     function refreshCard() {
       if (state.cardEl) {
-        state.cardEl.innerHTML = buildCardHTML(modelName, state.activeBtn, state.buttons, state.socketStates, state.currentColor, state.currentRotY, state.arrayState, unitsRef.current, state.wallProps);
+        state.cardEl.innerHTML = buildCardHTML(modelName, state.activeBtn, state.buttons, state.socketStates, state.currentColor, state.currentRotY, state.arrayState, unitsRef.current, state.wallProps, stackable);
         bindCardEvents();
       }
     }
@@ -514,6 +522,17 @@ export default function RadialMenu({ x, y, modelName, sockets=[], onAction, onCl
       const spDec  = document.getElementById('rm_sp_dec');
       const spInc  = document.getElementById('rm_sp_inc');
 
+      const rowsDec = document.getElementById('rm_rows_dec'), rowsInc = document.getElementById('rm_rows_inc');
+      if (rowsDec) rowsDec.onclick = () => {
+        state.arrayState.rows = Math.max(1, (state.arrayState.rows || 1) - 1);
+        onAction?.('array', { ...state.arrayState });
+        refreshCard();
+      };
+      if (rowsInc) rowsInc.onclick = () => {
+        state.arrayState.rows = Math.min(12, (state.arrayState.rows || 1) + 1);
+        onAction?.('array', { ...state.arrayState });
+        refreshCard();
+      };
       if (arrDec) arrDec.onclick = () => {
         state.arrayState.count = Math.max(1, state.arrayState.count - 1);
         onAction?.('array', { ...state.arrayState });
@@ -758,7 +777,7 @@ export default function RadialMenu({ x, y, modelName, sockets=[], onAction, onCl
       display:flex;flex-direction:column;align-items:center;gap:5px;
       font-family:Figtree,sans-serif;cursor:default;z-index:10;
       opacity:0;transition:opacity 0.22s ease, transform 0.25s cubic-bezier(0.34,1.2,0.64,1);`;
-    card.innerHTML = buildCardHTML(modelName, null, state.buttons, state.socketStates, state.currentColor, state.currentRotY, state.arrayState, unitsRef.current);
+    card.innerHTML = buildCardHTML(modelName, null, state.buttons, state.socketStates, state.currentColor, state.currentRotY, state.arrayState, unitsRef.current, null, stackable);
     root.appendChild(card);
     state.cardEl = card;
 
