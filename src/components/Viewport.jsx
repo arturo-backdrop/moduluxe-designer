@@ -2051,8 +2051,14 @@ export default function Viewport({ config, floorSize, sceneItems, onSceneItemsCh
       gfxFadeCam = cs;
       const set = gfxGraph.setOfKey.get(edit.key), keys = set ? set.keys : [edit.key];
       const own = new Set(keys.map(k => splitKey(k).uid));
-      const blockers = new Set(), ray = new THREE.Raycaster(), dir = new THREE.Vector3(), pt = new THREE.Vector3();
+      const blockers = new Set(), ownBlock = new Set(), ray = new THREE.Raycaster(), dir = new THREE.Vector3(), pt = new THREE.Vector3();
       itemGroup.updateMatrixWorld(true);
+      // An Arch Lightbox hides its own graphic behind its own front: the lit planes being edited are never blockers, any other mesh of the same model in the way is
+      const faceMeshes = new Set();
+      for (const k of keys) {
+        const { uid, face } = splitKey(k), root = itemGroup.children.find(c => c.userData.uid === uid);
+        for (const m of root?.userData.gfxFaces?.[face]?.meshes || []) faceMeshes.add(m);
+      }
       for (const k of keys) {
         const g = gfxGraph.geo.get(k); if (!g) continue;
         const c = gfxFaceCenter(g), hMid = g.down ? 0 : (g.bot + g.top) / 2;
@@ -2067,20 +2073,20 @@ export default function Viewport({ config, floorSize, sceneItems, onSceneItemsCh
             if (h.object.userData.isMeta || h.object.userData.isWallOutline || !h.object.visible) continue;
             let o = h.object; while (o && o.parent !== itemGroup) o = o.parent;
             if (o && !own.has(o.userData.uid) && o.userData.uid != null) blockers.add(o.userData.uid);
+            else if (o && own.has(o.userData.uid) && ARCH.test(o.userData.modelId || '') && !faceMeshes.has(h.object) && !h.object.userData.gfxRest) ownBlock.add(h.object);
           }
         }
       }
-      const fk = [...blockers].sort().join(',');
+      const fk = [...blockers].sort().join(',') + '|' + [...ownBlock].map(m => m.id).sort((a, b) => a - b).join(',');
       if (fk === gfxFadeKey && !force) return;
       gfxUnfade(); gfxFadeKey = fk || '-'; gfxFadeCam = cs;
-      for (const root of itemGroup.children) {
-        if (!blockers.has(root.userData.uid)) continue;
-        root.traverse(o => {
-          if (!o.isMesh || o.userData.isMeta || o.userData.isWallOutline || !o.material) return;
-          gfxFade.set(o, o.material); o.userData.gfxFaded = true;
-          o.material = Array.isArray(o.material) ? o.material.map(gfxFadedMat) : gfxFadedMat(o.material);
-        });
-      }
+      const fadeMesh = (o) => {
+        if (!o.isMesh || o.userData.isMeta || o.userData.isWallOutline || !o.material || gfxFade.has(o)) return;
+        gfxFade.set(o, o.material); o.userData.gfxFaded = true;
+        o.material = Array.isArray(o.material) ? o.material.map(gfxFadedMat) : gfxFadedMat(o.material);
+      };
+      for (const root of itemGroup.children) if (blockers.has(root.userData.uid)) root.traverse(fadeMesh);
+      ownBlock.forEach(fadeMesh);
       wake(100);
     }
     let captureBusy = false;

@@ -81,7 +81,7 @@ function AppMain() {
   const radialMenuWrapperRef = useRef(null);
   const viewportEngRef       = useRef(null);
   // handle for the headless regression tests (tests/), only when the page is opened with ?test
-  useEffect(() => { if (new URLSearchParams(location.search).has('test')) window.__moduluxe = { eng: () => viewportEngRef.current, gfx: gfxApi, setItems: setSceneItems, openGraphic: (uid) => openGraphic(uid) }; }, []);
+  useEffect(() => { if (new URLSearchParams(location.search).has('test')) window.__moduluxe = { eng: () => viewportEngRef.current, gfx: gfxApi, setItems: setSceneItems, openGraphic: (uid) => openGraphic(uid), editFace: (key) => { setGfxEdit({ key }); setTimeout(() => viewportEngRef.current?.gfx?.focus(key), 150); } }; }, []);
   const [captureMode,    setCaptureMode]    = useState(null);  // null | 'ai' | 'screenshot'
   const [screenshot,     setScreenshot]     = useState(null);  // PNG data URL shown in ScreenshotModal
   const [overlapPrompt,  setOverlapPrompt]  = useState(null); // preset waiting for "place it on top?" answer
