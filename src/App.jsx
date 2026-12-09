@@ -3,6 +3,7 @@ import GraphicEditor from './components/GraphicEditor.jsx';
 import { opEnsureSet, opEnsureRowSet, opCleanup, opRemove, opAdd, faceKey, clearSavedImages } from './three/graphics/index.js';
 import * as gfxApi from './three/graphics/index.js';
 import { CONFIG } from './config.js';
+import { STORAGE_FULL_EVENT, STORAGE_FULL_TEXT } from './storageNotice.js';
 import { useAutoSave, loadSavedProject, clearSavedProject, getActiveId, setActiveId, startNewSession, getRecents, allSavedImageIds } from './hooks/useAutoSave.js';
 import ResumeDialog from './components/ResumeDialog.jsx';
 import { loadModel } from './three/glbParser.js';
@@ -60,6 +61,7 @@ function AppMain() {
   const [radialMenu,     setRadialMenu]     = useState(null);
   const [gfxEdit,        setGfxEdit]        = useState(null);   // { key: 'uid|front' } while editing a panel graphic
   const [gfxMsg,         setGfxMsg]         = useState(null);
+  const [storageFull,    setStorageFull]    = useState(false);   // browser storage is full: saving failed
   const { active: tourActive, start: startTour, done: doneTour } = useTour();
   const tourAdvanceRef = useRef(null);
   const tourActionRef  = useRef(null);
@@ -387,6 +389,13 @@ function AppMain() {
     window.addEventListener('keydown', handler);
     return () => window.removeEventListener('keydown', handler);
   }, [undo, redo]);
+
+  useEffect(() => {
+    let t;
+    const on = () => { setStorageFull(true); clearTimeout(t); t = setTimeout(() => setStorageFull(false), 10000); };
+    window.addEventListener(STORAGE_FULL_EVENT, on);
+    return () => { window.removeEventListener(STORAGE_FULL_EVENT, on); clearTimeout(t); };
+  }, []);
 
   const handleNew = useCallback(() => {
     if (sceneItems.length > 0) {
@@ -1208,6 +1217,13 @@ function AppMain() {
           </svg>
           Right click for settings
         </div>
+      )}
+      {storageFull && (
+        <div role="alert" onClick={() => setStorageFull(false)} style={{
+          position: 'fixed', left: '50%', bottom: '1.5rem', transform: 'translateX(-50%)', zIndex: 10000,
+          background: 'rgba(120,30,20,0.95)', color: 'white', borderRadius: '0.5rem', padding: '0.5rem 0.9rem',
+          fontSize: '0.75rem', fontFamily: "'Figtree', sans-serif", boxShadow: '0 2px 10px rgba(0,0,0,0.35)', cursor: 'pointer',
+        }}>{STORAGE_FULL_TEXT}</div>
       )}
       <style>{`@keyframes tooltipIn { from { opacity:0; transform:translateY(4px); } to { opacity:1; transform:translateY(0); } }`}</style>
     </>
