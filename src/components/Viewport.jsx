@@ -2084,15 +2084,13 @@ export default function Viewport({ config, floorSize, sceneItems, onSceneItemsCh
       if (fk === gfxFadeKey && !force) return;
       gfxUnfade(); gfxFadeKey = fk || '-'; gfxFadeCam = cs;
       const fadeMesh = (o) => {
-        if (!o.isMesh || o.userData.isMeta || o.userData.isWallOutline || !o.material || gfxFade.has(o)) return;
+        if (!o.isMesh || o.userData.isMeta || o.userData.isWallOutline || !o.material || gfxFade.has(o) || !o.visible) return;   // hidden ones (the uncarved original of a lightbox) are not worth a clone
+        if (o.userData.gfxFace) { o.visible = false; o.userData.gfxHidden = true; gfxHidden.add(o); return; }   // lit planes: a see-through clone of the glow shader compiles a new program (a visible hitch) and overdraws: hide them
         gfxFade.set(o, o.material); o.userData.gfxFaded = true;
         o.material = Array.isArray(o.material) ? o.material.map(gfxFadedMat) : gfxFadedMat(o.material);
       };
       for (const root of itemGroup.children) if (blockers.has(root.userData.uid)) root.traverse(fadeMesh);
-      ownBlock.forEach((o) => {
-        if (o.userData.gfxFace) { o.visible = false; o.userData.gfxHidden = true; gfxHidden.add(o); }   // the lit planes are the expensive ones
-        else fadeMesh(o);                                                                               // frame, screen, shelves: cheap to ghost
-      });
+      ownBlock.forEach(fadeMesh);
       wake(100);
     }
     let captureBusy = false;
