@@ -3,6 +3,7 @@ import * as THREE from 'three';
 import { viewfinderRect } from '../viewfinder.js';
 import { OrbitControls } from 'three/examples/jsm/controls/OrbitControls.js';
 import { matU, LIT_EMISSIVE_INTENSITY } from '../three/graphics/shader.js';
+import { isLedModel, isLedMaterial, isLedScreenMesh, ledScreenBox } from '../three/ledScreen.js';
 import { ensurePanel, hasFaceAbove, opRowRefit, isGraphicPanel, buildGraph, applyGraph, tickGraphics, graphSignature, faceKey, splitKey, canAdd, opUpdate, onImagesChanged, ensureImages, usedImageIds, setMaxTexture, gfxMemoryMB, baseFace, ARCH } from '../three/graphics/index.js';
 import { createFloorSlab } from '../three/floorSlab.js';
 import { createContactShadows } from '../three/contactShadows.js';
@@ -292,7 +293,7 @@ function applyPaintColor(root, color) {
   // the rest (TV, shelf, aluminum) keeps the color it has in the GLB. A model with neither is painted whole, as before.
   const paintName = allMatNames.has(PAINT_MAT) ? PAINT_MAT : allMatNames.has(EMISSIVE_MAT) ? EMISSIVE_MAT : null;
   root.traverse(c => {
-    if (!c.isMesh || !c.material) return;
+    if (!c.isMesh || !c.material || isLedScreenMesh(c)) return;   // an LED screen is never painted
     const mats = Array.isArray(c.material) ? c.material : [c.material];
     mats.forEach(mat => {
       if (paintName && mat.name !== paintName) return;
@@ -2240,7 +2241,7 @@ export default function Viewport({ config, floorSize, sceneItems, onSceneItemsCh
         let c = h.object; while (c && c.parent !== itemGroup) c = c.parent;
         if (!c || !c.userData.gfxEligible) return null;
         const mat = Array.isArray(h.object.material) ? h.object.material[h.face.materialIndex] : h.object.material;
-        if (!mat || (mat.name !== 'paint_color' && mat.name !== 'emissive_color')) return null;      // the fabric: painted, or lit (a lightbox)
+        if (!mat || (mat.name !== 'paint_color' && mat.name !== 'emissive_color' && !isLedMaterial(mat))) return null;      // the fabric: painted, or lit (a lightbox)
         const wn = h.face.normal.clone().transformDirection(h.object.matrixWorld);
         for (const f of Object.keys(c.userData.gfxFaces)) {
           if (!c.userData.gfxFaces[f].meshes.includes(h.object)) continue;
@@ -2598,8 +2599,9 @@ export default function Viewport({ config, floorSize, sceneItems, onSceneItemsCh
 
       // LED cabinets: the same bloom as a lightbox (halo behind the screen + a soft glow on the floor), in the average colour of the image.
       // Halos sit behind the cabinet's frame, so inside a wall each cabinet's neighbours hide them and only the outline of the wall glows.
-      if (container.userData.modelId === 'single_led_panel') {
-        const W = 0.48, H = 0.48, spread = LED_BLOOM_SPREAD, margin = spread * 4.5, dark = new THREE.Color(0, 0, 0);
+      if (isLedModel(container)) {
+        const legacy = container.userData.modelId === 'single_led_panel', sb = legacy ? null : ledScreenBox(container);
+        const W = legacy ? 0.48 : sb.max.x - sb.min.x, H = legacy ? 0.48 : sb.max.y - sb.min.y, cx = legacy ? 0 : (sb.min.x + sb.max.x) / 2, by = legacy ? 0 : sb.min.y, spread = LED_BLOOM_SPREAD, margin = spread * 4.5, dark = new THREE.Color(0, 0, 0);
         const tint = container.userData.glowTint?.front || dark;
         const haloMat = new THREE.ShaderMaterial({
           vertexShader: EMISSIVE_VERT, fragmentShader: LED_HALO_FRAG, side: THREE.FrontSide, transparent: true, depthWrite: false,
@@ -2609,7 +2611,7 @@ export default function Viewport({ config, floorSize, sceneItems, onSceneItemsCh
           },
         });
         const halo = new THREE.Mesh(new THREE.PlaneGeometry(1, 1), haloMat);
-        halo.position.set(0, H / 2, 0.005); halo.scale.set(W + 2 * margin, H + 2 * margin, 1);
+        halo.position.set(cx, by + H / 2, (legacy ? 0 : sb.max.z) + 0.005); halo.scale.set(W + 2 * margin, H + 2 * margin, 1);
         Object.assign(halo.userData, { isEmissivePlane: true, glowSide: 'front', baseGlow: dark.clone(), isMeta: true });
         halo.renderOrder = 1; container.add(halo);
         const floorMat = new THREE.ShaderMaterial({
@@ -2618,7 +2620,7 @@ export default function Viewport({ config, floorSize, sceneItems, onSceneItemsCh
           transparent: true, blending: THREE.AdditiveBlending, depthWrite: false,
         });
         const floorGlow = new THREE.Mesh(new THREE.PlaneGeometry(1, 1), floorMat);
-        floorGlow.rotation.x = -Math.PI / 2; floorGlow.position.set(0, 0.01 - container.position.y, 0.3); floorGlow.scale.set(W * 3, W * 3, 1);
+        floorGlow.rotation.x = -Math.PI / 2; floorGlow.position.set(cx, 0.01 - container.position.y, legacy ? 0.3 : sb.max.z + 0.3); floorGlow.scale.set(W * 3, W * 3, 1);
         Object.assign(floorGlow.userData, { isEmissivePlane: true, glowSide: 'floor', baseGlow: dark.clone(), isMeta: true });
         floorGlow.renderOrder = 2; container.add(floorGlow);
       }
@@ -2907,7 +2909,7 @@ export default function Viewport({ config, floorSize, sceneItems, onSceneItemsCh
         clone.traverse(m => {
           if (!m.isMesh || !m.material) return;
           if (m.userData.isEmissivePlane) { m.material = m.material.clone(); return; }
-          const own = (mat) => (mat && (mat.name === 'paint_color' || mat.name === 'emissive_color') ? mat.clone() : mat);
+          const own = (mat) => (mat && (mat.name === 'paint_color' || mat.name === 'emissive_color' || isLedMaterial(mat)) ? mat.clone() : mat);
           m.material = Array.isArray(m.material) ? m.material.map(own) : own(m.material);
         });
         // clone() copied the source's outline as it was (hovered/selected): a selected row selects its new modules too, otherwise no outline

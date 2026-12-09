@@ -7,8 +7,9 @@
 //   (x for front/back, z for sides); plane: x of a side wall; zc: z of a front/back face.
 // `faceGeo` then turns a face into world coordinates for the editor.
 import * as THREE from 'three';
+import { isLedMaterial, applyLedLook, pushLegacyFrameBack, prepareLedScreens } from '../ledScreen.js';
 import { FACES, FACE_DEF, PAINT_MAT, SIDED, NOSNAP, isPole, ON_FABRIC, CARVE, HORIZONTAL, LIGHTBOX, CONSOLE, fabricOf, MAX_SLAB, MIN_FACE, baseFace, isSide } from './common.js';
-import { matU, matCenter, patchMaterial, markLed } from './shader.js';
+import { matU, matCenter, patchMaterial } from './shader.js';
 
 const emptyFace = () => ({ mats: [], meshes: [], top: 0, bot: Infinity, lo: Infinity, hi: -Infinity, plane: 0, zc: 0, vlo: Infinity, vhi: -Infinity, yc: 0 });   // vlo/vhi/yc: depth and height of a horizontal face
 const DEPTH = { back: 0.1 };      // how far behind the outermost fabric a face may reach: the door of a counter swings out ajar
@@ -192,7 +193,7 @@ function splitConsole(m, container, mc) {
 }
 
 // ── collecting the faces of a model ──────────────────────
-const paintMaterialsOf = (m, name = PAINT_MAT) => (Array.isArray(m.material) ? m.material : [m.material]).filter((mat) => mat && mat.name === name);
+const paintMaterialsOf = (m, name = PAINT_MAT) => (Array.isArray(m.material) ? m.material : [m.material]).filter((mat) => mat && (mat.name === name || isLedMaterial(mat)));   // + the LED_Screen mesh's material
 const isSliver = (face, box, pole) => !pole && isSide(face) && box.max.z - box.min.z < MIN_FACE;   // the edge of a door leaf, not a panel
 
 /**
@@ -211,13 +212,9 @@ function collectFaces(container, meshes, { sided, zFront, zBack, only, horizonta
 
   const put = (face, m, mat, mc, box) => {
     if (!matU.has(mat)) patchMaterial(mat, mc.clone());
-    if (face === 'front' && container.userData.modelId === 'single_led_panel') {                // demo: LED screen look
-      markLed(mat);
-      // the frame is almost coplanar with the screen: its edges peek through as hairlines between cabinets. Push the frame back (on a clone: the aluminum material is shared).
-      if (!container.userData.ledFramePushed) {
-        container.userData.ledFramePushed = true;
-        container.traverse((o) => { if (o.isMesh && o.material && !Array.isArray(o.material) && o.material.name === 'Aluminum test') { o.material = o.material.clone(); Object.assign(o.material, { polygonOffset: true, polygonOffsetFactor: 4, polygonOffsetUnits: 4 }); } });
-      }
+    if (face === 'front' && (isLedMaterial(mat) || container.userData.modelId === 'single_led_panel')) {   // LED screen look: dot grid over the graphic
+      applyLedLook(mat);
+      pushLegacyFrameBack(container);
     }
     matCenter.set(mat, box.getCenter(new THREE.Vector3()));
     const F = faces[face] || (faces[face] = emptyFace());
@@ -334,6 +331,7 @@ export function ensurePanel(container) {
   const lm = snaps.find((p) => p.name.startsWith('snap_LM')), rm = snaps.find((p) => p.name.startsWith('snap_RM'));
   const horizontal = HORIZONTAL.test(modelId), lightbox = LIGHTBOX.test(modelId), matName = fabricOf(modelId), onFabric = ON_FABRIC.test(modelId), noSnap = !lm || !rm || onFabric || horizontal;     // no usable snaps: the ends of the fabric stand in
   if (noSnap && !NOSNAP.test(modelId) && !onFabric && !horizontal) return null;
+  prepareLedScreens(container);
   container.updateMatrixWorld(true);
 
   const only = CARVE[modelId], isConsole = CONSOLE.test(modelId), sided = SIDED.test(modelId) || !!only || isConsole;

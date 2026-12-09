@@ -26,7 +26,17 @@ function splitList(v) {
   return String(v || '').split(',').map(s => s.trim()).filter(Boolean);
 }
 
+// LED screens are called PanoLED in the UI. The library manifest still says "LED Panel(s)": rename on the way in, so the category, the
+// cards, the quote and the PDF all agree.
+const PANOLED_RE = /\bLED Panels?\b/gi;
+const panoLed = (v) => (typeof v === 'string' ? v.replace(PANOLED_RE, (m) => (/s$/i.test(m) ? 'PanoLEDs' : 'PanoLED')) : v);
+const renameLed = (list) => (Array.isArray(list) ? list.map((m) => (m && (m.name || m.category) ? { ...m, name: panoLed(m.name), category: panoLed(m.category) } : m)) : list);
+
 export function normalizeManifest(data) {
+  return renameLed(normalizeRaw(data));
+}
+
+function normalizeRaw(data) {
   // Legacy format: plain array (or { models: [...] } without accessories/presets)
   if (Array.isArray(data)) return data;
   if (!data || (!data.accessories && !data.presets)) return data?.models || [];
