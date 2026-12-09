@@ -1,0 +1,39 @@
+name: Server contract check
+
+# Runs only on PRs into main. It builds the app with the production base path ("/") and
+# checks the files/paths Backdrop's server depends on (docs/server-contract.md).
+# It does not deploy or publish anything.
+on:
+  pull_request:
+    branches: [main]
+
+permissions:
+  contents: read
+
+jobs:
+  contract:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Checkout model library (main)
+        uses: actions/checkout@v4
+        with:
+          repository: arturo-backdrop/Backdrop-3D-Library
+          ref: main
+          path: library
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 20
+          cache: npm
+
+      - run: npm ci
+
+      - name: Build with root base path (as designer.backdrop.com serves it)
+        run: npm run build
+        env:
+          VITE_BASE: /
+
+      - name: Check contract
+        run: node scripts/check-contract.mjs --library library --dist dist --base /
