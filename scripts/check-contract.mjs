@@ -41,6 +41,13 @@ if (DEPLOY) {
 if (!LIB) warn('no --library given: manifest checks skipped');
 else if (!exists(LIB)) err(`library path not found: ${LIB}`);
 else {
+  // Backdrop's copy script puts library files under the public site (Cloudflare Pages: 25 MiB per file max).
+  // Warn about anything that big in the folders the live site is known to mirror.
+  const walk = (d) => fs.readdirSync(d, { withFileTypes: true }).flatMap(e => e.isDirectory() ? walk(path.join(d, e.name)) : [path.join(d, e.name)]);
+  for (const root of ['models', 'thumbnails'])
+    if (exists(path.join(LIB, root)))
+      for (const f of walk(path.join(LIB, root)))
+        if (fs.statSync(f).size > 25 * 1024 * 1024) warn(`library: ${path.relative(LIB, f)} is over 25 MiB (Cloudflare Pages per-file limit; breaks the deploy if the copy script takes it)`);
   const mp = path.join(LIB, 'models/manifest-client.json');
   const m = exists(mp) ? readJson(mp, 'manifest-client.json') : (err(`missing ${mp}`), null);
   if (m) {
