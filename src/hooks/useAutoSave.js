@@ -46,19 +46,22 @@ export function getRecents() {
   return list.sort((a, b) => b.savedAt - a.savedAt);
 }
 
-export function useAutoSave(state) {
+export function useAutoSave(state, getThumb) {
   const timerRef = useRef(null);
   useEffect(() => {
     clearTimeout(timerRef.current);
-    timerRef.current = setTimeout(() => {
+    timerRef.current = setTimeout(async () => {
       const id = activeId;
       if (!id) return;                                   // still choosing which design to open
       const items = state.sceneItems || [];
       if (!state.floorSize && !items.length) return;     // nothing worth keeping yet
+      let thumb = null;
+      try { thumb = items.length && getThumb ? await getThumb() : null; } catch (e) { /* no thumbnail */ }
       try {
         localStorage.setItem(KEY(id), JSON.stringify(state));
+        const old = (readJson(INDEX_KEY) || []).find((e) => e.id === id);
         let list = (readJson(INDEX_KEY) || []).filter((e) => e.id !== id);
-        list.unshift({ id, name: state.projectName || 'My Booth Design', savedAt: Date.now(), count: items.length });
+        list.unshift({ id, name: state.projectName || 'My Booth Design', savedAt: Date.now(), count: items.length, thumb: thumb || (old && old.thumb) || undefined });
         list.slice(MAX_RECENT).forEach((e) => localStorage.removeItem(KEY(e.id)));
         writeIndex(list.slice(0, MAX_RECENT));
       } catch (e) {

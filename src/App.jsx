@@ -253,7 +253,31 @@ function AppMain() {
     }
   }, [catalogReady, glbsReady, sessionTick]);
 
-  useAutoSave({ projectName, floorSize, activePreset, sceneItems, gfxLibrary });
+  // Storage warning banner: once per browser tab, closable
+  const [noteOpen, setNoteOpen] = useState(() => {
+    try { if (sessionStorage.getItem('moduluxe_savenote_seen')) return false; sessionStorage.setItem('moduluxe_savenote_seen', '1'); } catch (e) { /* storage blocked */ }
+    return true;
+  });
+
+  // Small JPEG of the booth for the Welcome back list (null if it can't be captured)
+  const getThumb = useCallback(() => {
+    try {
+      const png = viewportEngRef.current?.captureFrame?.({ scale: 0.5 });
+      if (!png) return null;
+      return new Promise((resolve) => {
+        const im = new Image();
+        im.onload = () => {
+          const c = document.createElement('canvas'); c.width = 320; c.height = 240;
+          c.getContext('2d').drawImage(im, 0, 0, 320, 240);
+          resolve(c.toDataURL('image/jpeg', 0.7));
+        };
+        im.onerror = () => resolve(null);
+        im.src = png;
+      });
+    } catch (e) { return null; }
+  }, []);
+
+  useAutoSave({ projectName, floorSize, activePreset, sceneItems, gfxLibrary }, getThumb);
 
   const canUndo = historyIdx > 0;
   const canRedo = historyIdx < history.length - 1;
@@ -637,7 +661,7 @@ function AppMain() {
         </div>
 
         {/* Header — absolute centered over full viewport */}
-        <div style={{ position: 'absolute', top: '2.4rem', left: 0, right: 0, display: 'flex', justifyContent: 'center', pointerEvents: 'none', zIndex: 10 }}>
+        <div style={{ position: 'absolute', top: noteOpen ? '2.4rem' : '0.75rem', left: 0, right: 0, display: 'flex', justifyContent: 'center', pointerEvents: 'none', zIndex: 10 }}>
           <div style={{ pointerEvents: 'all' }}>
             <Header
               config={CONFIG}
@@ -650,6 +674,8 @@ function AppMain() {
               onUndo={undo}
               onRedo={redo}
               onNew={handleNew}
+              noteOpen={noteOpen}
+              onCloseNote={() => setNoteOpen(false)}
               units={units}
               onUnitsChange={setUnits}
             />

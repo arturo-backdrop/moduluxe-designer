@@ -7,7 +7,7 @@ export default function Header({
   config, projectName, onProjectNameChange,
   mode, onModeChange,
   canUndo, canRedo, onUndo, onRedo,
-  onNew, units, onUnitsChange, onStartTour,
+  onNew, units, onUnitsChange, onStartTour, noteOpen, onCloseNote,
 }) {
   const inputRef = useRef(null);
   const spanRef  = useRef(null);
@@ -173,13 +173,16 @@ export default function Header({
       {/* Version — fixed bottom right */}
       <div className={styles.version}>v{APP_VERSION}</div>
 
-      {/* Storage warning — small, always visible */}
-      <div className={styles.saveNote} role="note">
-        <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
-          <path d="M10.3 3.9L1.8 18a2 2 0 0 0 1.7 3h17a2 2 0 0 0 1.7-3L13.7 3.9a2 2 0 0 0-3.4 0z"/><line x1="12" y1="9" x2="12" y2="13"/><line x1="12" y1="17" x2="12.01" y2="17"/>
-        </svg>
-        <span><b>Not saved in the cloud.</b> Saved only in this browser on this computer, not in the cloud. Clearing your browser cache or site data will delete your designs and graphics.</span>
-      </div>
+      {/* Storage warning — closes with X; shown once per browser tab */}
+      {noteOpen && (
+        <div className={styles.saveNote} role="note">
+          <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+            <path d="M10.3 3.9L1.8 18a2 2 0 0 0 1.7 3h17a2 2 0 0 0 1.7-3L13.7 3.9a2 2 0 0 0-3.4 0z"/><line x1="12" y1="9" x2="12" y2="13"/><line x1="12" y1="17" x2="12.01" y2="17"/>
+          </svg>
+          <span>Designs are saved only in this browser on this device, not in the cloud. Clearing your browser data or using another device will not bring them back.</span>
+          <button type="button" className={styles.saveNoteClose} onClick={onCloseNote} aria-label="Close warning" title="Close">&times;</button>
+        </div>
+      )}
     </>
   );
 }

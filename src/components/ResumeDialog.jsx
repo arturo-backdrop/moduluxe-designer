@@ -18,10 +18,12 @@ export default function ResumeDialog({ recents, onContinue, onNew }) {
       <section className={styles.card} role="dialog" aria-modal="true" aria-labelledby="resume-title">
         <h1 id="resume-title" className={styles.title}>Welcome back</h1>
         <p className={styles.sub}>Pick up a design you started, or begin a new one.</p>
+        <p className={styles.warn}>Designs are saved only in this browser on this device, not in the cloud. Clearing your browser data or using another device will not bring them back.</p>
         <ul className={styles.list}>
           {recents.map((r) => (
             <li key={r.id}>
               <button type="button" className={styles.item} onClick={() => onContinue(r.id)}>
+                <span className={styles.thumb}>{r.thumb ? <img src={r.thumb} alt="" /> : <span className={styles.noThumb}>No preview</span>}</span>
                 <span className={styles.name}>{r.name}</span>
                 <span className={styles.meta}>{r.count} item{r.count === 1 ? '' : 's'} · {ago(r.savedAt)}</span>
                 <span className={styles.go}>Continue &rarr;</span>
@@ -30,7 +32,6 @@ export default function ResumeDialog({ recents, onContinue, onNew }) {
           ))}
         </ul>
         <button type="button" className={styles.newBtn} onClick={onNew}>Start a new design</button>
-        <p className={styles.note}>Warning: your designs and graphics are saved only in this browser on this computer, not in the cloud. If you clear your browser cache or site data, they will be deleted, and they will not appear in another browser or device.</p>
       </section>
     </div>
   );

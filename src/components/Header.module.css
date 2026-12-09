@@ -167,10 +167,11 @@
   color: #5c3d00;
   background: #fff3cd;
   border-bottom: 1px solid #f0d58a;
-  pointer-events: none;
   user-select: none;
   z-index: 50;
 }
+.saveNoteClose { pointer-events: auto; margin-left: 0.5rem; border: 0; background: transparent; color: #5c3d00; font-size: 1.1rem; line-height: 1; cursor: pointer; padding: 0 0.3rem; border-radius: 4px; }
+.saveNoteClose:hover { background: rgba(0,0,0,0.08); }
 .saveNote svg { flex-shrink: 0; color: #b57600; }
 
 /* ── New button ──────────────────────────────────────────── */
