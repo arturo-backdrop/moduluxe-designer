@@ -32,8 +32,14 @@ const PANOLED_RE = /\bLED Panels?\b/gi;
 const panoLed = (v) => (typeof v === 'string' ? v.replace(PANOLED_RE, (m) => (/s$/i.test(m) ? 'PanoLEDs' : 'PanoLED')) : v);
 const renameLed = (list) => (Array.isArray(list) ? list.map((m) => (m && (m.name || m.category) ? { ...m, name: panoLed(m.name), category: panoLed(m.category) } : m)) : list);
 
+// PanoLED is hidden from the public build for now (sales wants fixed presets first). Nothing is deleted: build with
+// VITE_SHOW_PANOLED=1 (the dev preview does) to bring the category back.
+const SHOW_PANOLED = import.meta.env?.VITE_SHOW_PANOLED === '1';
+const isLed = (m) => /\bLED\b|PanoLED/i.test(`${m?.category || ''} ${m?.name || ''}`);
+const hideLed = (list) => (SHOW_PANOLED || !Array.isArray(list) ? list : list.filter((m) => !isLed(m)));
+
 export function normalizeManifest(data) {
-  return renameLed(normalizeRaw(data));
+  return hideLed(renameLed(normalizeRaw(data)));
 }
 
 function normalizeRaw(data) {

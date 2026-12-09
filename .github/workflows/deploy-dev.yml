@@ -26,6 +26,7 @@ jobs:
         run: npm run build
         env:
           VITE_BASE: /moduluxe-designer/dev/
+          VITE_SHOW_PANOLED: '1'
 
       # Publishes to /dev/ on the gh-pages branch; the production files
       # at the root are left untouched.
