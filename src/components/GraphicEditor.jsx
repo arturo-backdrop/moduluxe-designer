@@ -2,7 +2,7 @@ import React, { useState, useEffect, useRef, useCallback } from 'react';
 import styles from './GraphicEditor.module.css';
 import {
   ingestFile, ingestPdfPage, registerImage, getImage, onImagesChanged,
-  opEnsureSet, opAssignImage, opUpdate, opRefit, opRotate, opRotateTo, opClearImage, gfxPose, ensureImages, usedImageIds, faceKey, splitKey, GfxError, ALL_FACES, FACE_LABEL, baseFace,
+  opEnsureSet, opAssignImage, opUpdate, opRefit, opRotate, opRotateTo, opClearImage, gfxPose, ensureImages, isLibImage, usedImageIds, faceKey, splitKey, GfxError, ALL_FACES, FACE_LABEL, baseFace,
 } from '../three/graphics/index.js';
 
 const IN = 0.0254;
@@ -253,7 +253,7 @@ export default function GraphicEditor({ engRef, items, edit, msg, onSelectKey, o
   );
   const refit = (fit) => onApply((prev) => opRefit(prev, set, fit));
   // images of this design to reuse: uploaded here (newest first), plus any a panel shows (designs saved before the list existed)
-  const reuse = [...new Set([...library, ...usedImageIds(items)])].map(getImage).filter(Boolean);
+  const reuse = [...new Set([...library, ...usedImageIds(items)])].map(getImage).filter((im) => im && !isLibImage(im.id));
   const showReuse = reuse.some((r) => r.id !== g.img);
   const reuseRow = showReuse && (
     <div className={styles.reuse}>

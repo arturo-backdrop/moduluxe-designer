@@ -9,6 +9,26 @@ const emit = () => listeners.forEach((fn) => fn());
 
 export const onImagesChanged = (fn) => { listeners.add(fn); return () => listeners.delete(fn); };
 export const getImage = (id) => images.get(id) || null;
+
+// Built-in graphics: images that ship with a preset (hosted with the app, never uploaded by the customer).
+// Their id is `lib:<path>`; they reload from that path (relative to the app base), not from IndexedDB,
+// and the editor does not offer them for reuse.
+const LIB = 'lib:';
+export const isLibImage = (id) => typeof id === 'string' && id.startsWith(LIB);
+const libUrl = (id) => /^https?:\/\//.test(id.slice(LIB.length)) ? id.slice(LIB.length) : (import.meta.env.BASE_URL || '/') + id.slice(LIB.length).replace(/^\/+/, '');
+/**
+ * Preset items → fresh copies of their graphics for one placement: image paths become `lib:` ids and each
+ * set gets a new id (so loading the same preset twice never joins the two copies into one graphic).
+ */
+export function instantiateGfx(gfx, tag) {
+  if (!gfx || typeof gfx !== 'object') return undefined;
+  const out = {};
+  for (const [face, g] of Object.entries(gfx)) {
+    if (!g || !g.img) continue;
+    out[face] = { ...g, img: isLibImage(g.img) ? g.img : LIB + g.img, set: `${g.set || face}_${tag}` };
+  }
+  return Object.keys(out).length ? out : undefined;
+}
 /** Ids of every image the items use. */
 export const usedImageIds = (items) => {
   const used = new Set();
@@ -85,6 +105,18 @@ export async function ensureImages(ids) {
   let changed = false;
   const missing = [...new Set(ids)].filter((id) => id && !images.has(id));
   await Promise.all(missing.map(async (id) => {
+    if (isLibImage(id)) {
+      try {
+        const blob = await (await fetch(libUrl(id))).blob();
+        const bmp = await createImageBitmap(blob);
+        const canvas = document.createElement('canvas');
+        canvas.width = bmp.width; canvas.height = bmp.height;
+        canvas.getContext('2d').drawImage(bmp, 0, 0);
+        images.set(id, entryOf(id, { name: 'Built-in graphic', kind: 'raster' }, canvas, null));
+        changed = true;
+      } catch (e) { console.warn('Built-in graphic could not be loaded:', id, e); }
+      return;
+    }
     const rec = await dbGet(id);
     if (!rec) return;
     try {

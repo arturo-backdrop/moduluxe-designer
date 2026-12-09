@@ -159,6 +159,7 @@ function AppMain() {
                 x: it.x || 0, z: it.z || 0, rotY: it.rotY || 0, color: it.color || null,
                 socketStates: it.socketStates || {},
                 toggleStates: it.toggleStates || {},
+                gfx: it.gfx || undefined,
               }))};
             }
             if (Array.isArray(pData)) return { ...preset, items: pData };
@@ -290,6 +291,15 @@ function AppMain() {
     setGfxEdit({ key });
     setTimeout(() => eng.gfx.focus(key), 150);
   }, []);
+  // Leaves every panel white (undoable). Built-in graphics of presets go with it.
+  const clearAllGraphics = useCallback(() => {
+    setSceneItems(prev => {
+      const next = prev.map(i => (i.gfx ? { ...i, gfx: undefined } : i));
+      pushHistory(next);
+      return next;
+    });
+    setRadialMenu(null);
+  }, [pushHistory]);
   const closeGraphic = useCallback(() => {
     setSceneItems(prev => opCleanup(prev));
     setGfxEdit(null);
@@ -386,6 +396,7 @@ function AppMain() {
         color: it.color || null,
         socketStates: it.socketStates || {},
         toggleStates: it.toggleStates || {},
+        gfx: gfxApi.instantiateGfx(it.gfx, `${Date.now()}_${i}`),
       }));
       setSceneItems(items);
       pushHistory(items);
@@ -449,6 +460,7 @@ function AppMain() {
       isPresetGroup: true,
       socketStates: it.socketStates || {},
       toggleStates: it.toggleStates || {},
+      gfx: gfxApi.instantiateGfx(it.gfx, `${Date.now()}`),
     }));
     setSceneItems(prev => {
       const next = [...prev, ...newItems];
@@ -618,6 +630,7 @@ function AppMain() {
             units={units}
             onUnitsChange={setUnits}
             onModeChange={(m) => { setMode(m); }}
+            onClearGraphics={sceneItems.some(i => i.gfx && Object.keys(i.gfx).length) ? clearAllGraphics : null}
             onScreenshot={() => { viewportEngRef.current?.clearSelection?.(); setRadialMenu(null); setCaptureMode('screenshot'); }}
           />
           )}

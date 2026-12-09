@@ -26,7 +26,7 @@
 // ─────────────────────────────────────────────────────────────
 export { setLedLook, LED_LOOK, setLitLook, LIT_LOOK } from './shader.js';
 export { GfxError, FACES, ALL_FACES, FACE_LABEL, LIGHTBOX, ARCH, baseFace, faceKey, splitKey } from './common.js';
-export { getImage, registerImage, ensureImages, clearSavedImages, onImagesChanged, usedImageIds, gfxMemoryMB } from './store.js';
+export { getImage, registerImage, ensureImages, isLibImage, instantiateGfx, clearSavedImages, onImagesChanged, usedImageIds, gfxMemoryMB } from './store.js';
 export { ingestFile, ingestPdfPage, setMaxTexture } from './ingest.js';
 export { ensurePanel, isGraphicPanel } from './faces.js';
 export { hasFaceAbove } from './layout.js';
