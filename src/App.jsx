@@ -232,9 +232,10 @@ function AppMain() {
     if (saved.floorSize) setOnboardingDone(true);
   }, [resetHistory]);
   useEffect(() => {
-    if (getActiveId()) { applySaved(loadSavedProject()); return; }   // refresh (or first visit in this tab)
+    // Every load (refresh or new tab) offers the saved designs first, if there are any
     const recents = getRecents();
-    if (recents.length) setResumeList(recents); else startNewSession();
+    if (recents.length) { setActiveId(null); setResumeList(recents); }
+    else if (!getActiveId()) startNewSession();
   }, [applySaved]);
   const resumeContinue = useCallback((id) => {
     setActiveId(id); applySaved(loadSavedProject()); setResumeList(null); setSessionTick(t => t + 1);
