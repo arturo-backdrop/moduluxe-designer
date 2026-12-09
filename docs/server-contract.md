@@ -33,7 +33,7 @@ If the repo's `deploy.config.js` changes shape (renamed keys), their override ca
 | Presets | `models/presets/<Name>.json` (26 files, `items[]` with `modelId`, `x`, `z`, `rotY`, `socketStates`, `gfx`...) | [V] |
 | Thumbnails | `thumbnails/Moduluxe/*.png`, `thumbnails/Presets/*_Thumbnail.png`, `thumbnails/Props/` | [V] |
 | URL form in manifest | every `model_url`/`image_url` is an absolute `https://raw.githubusercontent.com/arturo-backdrop/Backdrop-3D-Library/main/<path>`, percent-encoded, sometimes `?v=N` cache-buster | [V] |
-| Not used by Moduluxe | `models/manifest.json` (old Booth Planner format), `manifest_builder.html`, `Models1.blend*` | [V] |
+| Not used by Moduluxe | `models/manifest.json` (old Booth Planner format), `manifest_builder.html` | [V] |
 
 ## 3. How the live site differs (the server's own copy)
 
@@ -57,7 +57,7 @@ Also confirmed by Arturo earlier: the server team are contributors on both repos
 
 ## 6. Consequences and open points
 
-1. **Which folders does the copy script take?** `models/` only, or the whole library root? The library also holds large `.blend`/`.psd` work files; Cloudflare Pages rejects files over 25 MiB, so they must already filter or exclude them. Unknown which. `check-contract.mjs` now warns about any file over 25 MiB under `models/` and `thumbnails/` (informative only).
+1. **Which folders does the copy script take?** `models/` only, or the whole library root? The large `.blend`/`.psd` work files (`Models1.blend*`, `thumbnails/Moduluxe/Thumbnails.psd`) were removed from the library's `main` on 2026-12-09 (commit 19b906f, revertable with `git revert`), so nothing over 25 MiB should remain in the working tree. Git history still contains them. Unknown whether they still filter folders. `check-contract.mjs` now warns about any file over 25 MiB under `models/` and `thumbnails/` (informative only).
 2. **Everything copied is public.** Whatever lands in the copied folders is downloadable at `designer.backdrop.com/3d-models/...` even if the manifest hides it (e.g. PanoLED hidden via `hideLed`). Until PanoLED (or any internal model) is public, its GLB must not sit in a folder the script copies, or must be excluded by the script.
 3. **Delivery zip is probably unnecessary.** They already copy files from the repo checkout, so a versioned zip adds a step for them. Better: keep paths stable and tell them when something changes. Only revisit if the 25 MiB / private-files filtering turns out painful.
 4. The manifest URL rewrite (raw GitHub prefix to `/3d-models/`) is still inferred: it is not clear whether they edit `deploy.config.js` only or also rewrite the manifest. The checks in section 4 assume absolute raw URLs.
