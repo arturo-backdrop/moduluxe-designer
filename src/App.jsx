@@ -3,6 +3,7 @@ import GraphicEditor from './components/GraphicEditor.jsx';
 import { opEnsureSet, opEnsureRowSet, opCleanup, opRemove, opAdd, faceKey, clearSavedImages } from './three/graphics/index.js';
 import * as gfxApi from './three/graphics/index.js';
 import { CONFIG } from './config.js';
+import { STORAGE_FULL_EVENT, STORAGE_FULL_TEXT } from './storageNotice.js';
 import { useAutoSave, loadSavedProject, clearSavedProject, getActiveId, setActiveId, startNewSession, getRecents, allSavedImageIds } from './hooks/useAutoSave.js';
 import ResumeDialog from './components/ResumeDialog.jsx';
 import { loadModel } from './three/glbParser.js';
@@ -60,6 +61,7 @@ function AppMain() {
   const [radialMenu,     setRadialMenu]     = useState(null);
   const [gfxEdit,        setGfxEdit]        = useState(null);   // { key: 'uid|front' } while editing a panel graphic
   const [gfxMsg,         setGfxMsg]         = useState(null);
+  const [storageFull,    setStorageFull]    = useState(false);   // browser storage is full: saving failed
   const { active: tourActive, start: startTour, done: doneTour } = useTour();
   const tourAdvanceRef = useRef(null);
   const tourActionRef  = useRef(null);
@@ -232,9 +234,10 @@ function AppMain() {
     if (saved.floorSize) setOnboardingDone(true);
   }, [resetHistory]);
   useEffect(() => {
-    if (getActiveId()) { applySaved(loadSavedProject()); return; }   // refresh (or first visit in this tab)
+    // Every load (refresh or new tab) offers the saved designs first, if there are any
     const recents = getRecents();
-    if (recents.length) setResumeList(recents); else startNewSession();
+    if (recents.length) { setActiveId(null); setResumeList(recents); }
+    else if (!getActiveId()) startNewSession();
   }, [applySaved]);
   const resumeContinue = useCallback((id) => {
     setActiveId(id); applySaved(loadSavedProject()); setResumeList(null); setSessionTick(t => t + 1);
@@ -253,7 +256,31 @@ function AppMain() {
     }
   }, [catalogReady, glbsReady, sessionTick]);
 
-  useAutoSave({ projectName, floorSize, activePreset, sceneItems, gfxLibrary });
+  // Storage warning banner: once per browser tab, closable
+  const [noteOpen, setNoteOpen] = useState(() => {
+    try { if (sessionStorage.getItem('moduluxe_savenote_seen')) return false; sessionStorage.setItem('moduluxe_savenote_seen', '1'); } catch (e) { /* storage blocked */ }
+    return true;
+  });
+
+  // Small JPEG of the booth for the Welcome back list (null if it can't be captured)
+  const getThumb = useCallback(() => {
+    try {
+      const png = viewportEngRef.current?.captureFrame?.({ scale: 0.5 });
+      if (!png) return null;
+      return new Promise((resolve) => {
+        const im = new Image();
+        im.onload = () => {
+          const c = document.createElement('canvas'); c.width = 320; c.height = 240;
+          c.getContext('2d').drawImage(im, 0, 0, 320, 240);
+          resolve(c.toDataURL('image/jpeg', 0.7));
+        };
+        im.onerror = () => resolve(null);
+        im.src = png;
+      });
+    } catch (e) { return null; }
+  }, []);
+
+  useAutoSave({ projectName, floorSize, activePreset, sceneItems, gfxLibrary }, getThumb);
 
   const canUndo = historyIdx > 0;
   const canRedo = historyIdx < history.length - 1;
@@ -363,9 +390,16 @@ function AppMain() {
     return () => window.removeEventListener('keydown', handler);
   }, [undo, redo]);
 
+  useEffect(() => {
+    let t;
+    const on = () => { setStorageFull(true); clearTimeout(t); t = setTimeout(() => setStorageFull(false), 10000); };
+    window.addEventListener(STORAGE_FULL_EVENT, on);
+    return () => { window.removeEventListener(STORAGE_FULL_EVENT, on); clearTimeout(t); };
+  }, []);
+
   const handleNew = useCallback(() => {
     if (sceneItems.length > 0) {
-      if (!window.confirm('Start a new design? Your current work will be cleared.')) return;
+      if (!window.confirm('Start a new design? Your current work will be cleared and cannot be recovered (designs are only saved in this browser).')) return;
     }
     clearSavedProject();
     clearSavedImages(allSavedImageIds());
@@ -637,7 +671,7 @@ function AppMain() {
         </div>
 
         {/* Header — absolute centered over full viewport */}
-        <div style={{ position: 'absolute', top: '0.75rem', left: 0, right: 0, display: 'flex', justifyContent: 'center', pointerEvents: 'none', zIndex: 10 }}>
+        <div style={{ position: 'absolute', top: noteOpen ? '2.4rem' : '0.75rem', left: 0, right: 0, display: 'flex', justifyContent: 'center', pointerEvents: 'none', zIndex: 10 }}>
           <div style={{ pointerEvents: 'all' }}>
             <Header
               config={CONFIG}
@@ -650,6 +684,8 @@ function AppMain() {
               onUndo={undo}
               onRedo={redo}
               onNew={handleNew}
+              noteOpen={noteOpen}
+              onCloseNote={() => setNoteOpen(false)}
               units={units}
               onUnitsChange={setUnits}
             />
@@ -1181,6 +1217,13 @@ function AppMain() {
           </svg>
           Right click for settings
         </div>
+      )}
+      {storageFull && (
+        <div role="alert" onClick={() => setStorageFull(false)} style={{
+          position: 'fixed', left: '50%', bottom: '1.5rem', transform: 'translateX(-50%)', zIndex: 10000,
+          background: 'rgba(120,30,20,0.95)', color: 'white', borderRadius: '0.5rem', padding: '0.5rem 0.9rem',
+          fontSize: '0.75rem', fontFamily: "'Figtree', sans-serif", boxShadow: '0 2px 10px rgba(0,0,0,0.35)', cursor: 'pointer',
+        }}>{STORAGE_FULL_TEXT}</div>
       )}
       <style>{`@keyframes tooltipIn { from { opacity:0; transform:translateY(4px); } to { opacity:1; transform:translateY(0); } }`}</style>
     </>

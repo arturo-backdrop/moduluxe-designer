@@ -2,6 +2,7 @@
 // localStorage is too small for images, so items only keep the image id.
 import * as THREE from 'three';
 import { newId } from './common.js';
+import { isQuotaError, reportStorageFull } from '../../storageNotice.js';
 
 const images = new Map();                     // id -> { id, name, kind, canvas, tex, aspect, pdf }
 const listeners = new Set();
@@ -63,7 +64,7 @@ async function dbPut(record) {
       tx.oncomplete = resolve; tx.onerror = () => reject(tx.error);
     });
     db.close();
-  } catch (e) { console.warn('Graphic could not be saved for the next visit:', e); }
+  } catch (e) { console.warn('Graphic could not be saved for the next visit:', e); if (isQuotaError(e)) reportStorageFull(); }
 }
 async function dbGet(id) {
   try {

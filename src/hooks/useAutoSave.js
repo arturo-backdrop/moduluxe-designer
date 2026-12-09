@@ -1,4 +1,6 @@
 import { useEffect, useRef } from 'react';
+import { isQuotaError, reportStorageFull } from '../storageNotice.js';
+import { clearSavedImages } from '../three/graphics/index.js';
 
 // Designs are stored per browser tab session:
 //  - every tab has its own id (sessionStorage), so a refresh keeps that tab's design without asking
@@ -24,7 +26,7 @@ export function setActiveId(id) {
 }
 export function startNewSession() { setActiveId(newId()); return activeId; }
 
-function writeIndex(list) { try { localStorage.setItem(INDEX_KEY, JSON.stringify(list)); } catch (e) { /* full */ } }
+function writeIndex(list) { try { localStorage.setItem(INDEX_KEY, JSON.stringify(list)); } catch (e) { if (isQuotaError(e)) reportStorageFull(); } }
 
 /** Recent designs, newest first. Also moves the old single-slot save into the list once. */
 export function getRecents() {
@@ -46,23 +48,30 @@ export function getRecents() {
   return list.sort((a, b) => b.savedAt - a.savedAt);
 }
 
-export function useAutoSave(state) {
+export function useAutoSave(state, getThumb) {
   const timerRef = useRef(null);
   useEffect(() => {
     clearTimeout(timerRef.current);
-    timerRef.current = setTimeout(() => {
+    timerRef.current = setTimeout(async () => {
       const id = activeId;
       if (!id) return;                                   // still choosing which design to open
       const items = state.sceneItems || [];
       if (!state.floorSize && !items.length) return;     // nothing worth keeping yet
+      let thumb = null;
+      try { thumb = items.length && getThumb ? await getThumb() : null; } catch (e) { /* no thumbnail */ }
       try {
         localStorage.setItem(KEY(id), JSON.stringify(state));
+        const old = (readJson(INDEX_KEY) || []).find((e) => e.id === id);
         let list = (readJson(INDEX_KEY) || []).filter((e) => e.id !== id);
-        list.unshift({ id, name: state.projectName || 'My Booth Design', savedAt: Date.now(), count: items.length });
-        list.slice(MAX_RECENT).forEach((e) => localStorage.removeItem(KEY(e.id)));
+        list.unshift({ id, name: state.projectName || 'My Booth Design', savedAt: Date.now(), count: items.length, thumb: thumb || (old && old.thumb) || undefined });
+        const dropped = list.slice(MAX_RECENT);
+        dropped.forEach((e) => localStorage.removeItem(KEY(e.id)));
         writeIndex(list.slice(0, MAX_RECENT));
+        // images of designs that fell off the list are no longer used by anything: free their IndexedDB space
+        if (dropped.length) clearSavedImages(allSavedImageIds());
       } catch (e) {
         console.warn('AutoSave failed:', e);
+        if (isQuotaError(e)) reportStorageFull();
       }
     }, DEBOUNCE_MS);
     return () => clearTimeout(timerRef.current);
