@@ -4,7 +4,7 @@
 the result at https://designer.backdrop.com/. This document records what that process relies on, so nobody breaks it by accident.
 **Do not move, rename or restructure anything listed here without Arturo's OK and a heads-up to the server team.**
 
-Legend: **[V]** verified in the repos / a build, **[L]** seen in the live site's resource list (not re-fetched), **[I]** inferred (confirm with the server team).
+Legend: **[V]** verified in the repos / a build, **[L]** seen in the live site's resource list (not re-fetched), **[I]** inferred (confirm with the server team; sections 5-6 list what they have since confirmed).
 
 ## 1. App repo (`arturo-backdrop/moduluxe-designer`)
 
@@ -47,10 +47,23 @@ Consequences: (a) paths *under* `models/` and `thumbnails/` are the contract, so
 
 `scripts/check-contract.mjs` after a build with `VITE_BASE=/`: required app files exist; `deploy.config.js` imports and has `base`/`manifestUrl`; `build` script unchanged; library manifest parses (3 tables, unique ids, positive sizes); every referenced GLB / thumbnail / preset exists in the library `main`; preset `modelId`s exist; `dist/index.html` refs all start with `/` and exist, hashed bundle present. Known gaps show as warnings (missing `favicon.svg`). It changes nothing and deploys nothing.
 
-## 5. Confirmed by Arturo (2026-12-09, not yet by the server team)
+## 5. Confirmed by the server team (reply relayed by Arturo, 2026-12-09)
 
-- The server team are contributors on both repos (so they pull with their own GitHub access).
-- They pull only when Arturo tells them to, and they test before going live.
-- `deploy.config.js` exists on purpose as the split point: the server team sets the host-specific values (`base`, `manifestUrl`, ...), we set ours. It is tracked in git so it must keep its shape.
+- They pull the designer `main` repo and the 3D models repo **side by side**, run a **script that copies the models into the designer repo** (so they become public static files of the site), and push the whole thing.
+- Deploy is **Cloudflare Pages via its GitHub integration**: it runs the build command itself. So the build (`npm ci` + `npm run build`, `dist/`) is the contract, and the host-specific settings (`base`, `manifestUrl`) are set on their side.
+- In their words: "you can really update whatever you want and we can change our side if needed"; in general they take all files from the 3D library and put them into the designer.
 
-Still open (asked by Arturo in Slack, waiting): whether they build or copy folders, exactly which files/paths they use, what they modify after pulling, and whether a versioned zip would be easier.
+Also confirmed by Arturo earlier: the server team are contributors on both repos; they pull only when Arturo says and test before going live; `deploy.config.js` is the split point (tracked in git, keep its shape).
+
+## 6. Consequences and open points
+
+1. **Which folders does the copy script take?** `models/` only, or the whole library root? The library also holds large `.blend`/`.psd` work files; Cloudflare Pages rejects files over 25 MiB, so they must already filter or exclude them. Unknown which. `check-contract.mjs` now warns about any file over 25 MiB under `models/` and `thumbnails/` (informative only).
+2. **Everything copied is public.** Whatever lands in the copied folders is downloadable at `designer.backdrop.com/3d-models/...` even if the manifest hides it (e.g. PanoLED hidden via `hideLed`). Until PanoLED (or any internal model) is public, its GLB must not sit in a folder the script copies, or must be excluded by the script.
+3. **Delivery zip is probably unnecessary.** They already copy files from the repo checkout, so a versioned zip adds a step for them. Better: keep paths stable and tell them when something changes. Only revisit if the 25 MiB / private-files filtering turns out painful.
+4. The manifest URL rewrite (raw GitHub prefix to `/3d-models/`) is still inferred: it is not clear whether they edit `deploy.config.js` only or also rewrite the manifest. The checks in section 4 assume absolute raw URLs.
+
+### Questions still worth asking them
+- Does the copy script take only `models/` (+ `thumbnails/`) or the whole library root? Any exclude list?
+- How does `manifestUrl` end up as `/3d-models/manifest-client.json` (they edit `deploy.config.js`, rewrite the manifest, or place a copy)?
+- Which branch of each repo do they pull (always `main`)? Do they commit the copied models back into the designer repo (that would make `main` huge)?
+- Is it OK for us to add a new top-level folder in the library for internal/private models that their script ignores?
