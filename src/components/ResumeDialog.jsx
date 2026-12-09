@@ -25,7 +25,7 @@ export default function ResumeDialog({ recents, onContinue, onNew }) {
               <button type="button" className={styles.item} onClick={() => onContinue(r.id)}>
                 <span className={styles.thumb}>{r.thumb ? <img src={r.thumb} alt="" /> : <span className={styles.noThumb}>No preview</span>}</span>
                 <span className={styles.name}>{r.name}</span>
-                <span className={styles.meta}>{r.count} item{r.count === 1 ? '' : 's'} · {ago(r.savedAt)}</span>
+                <span className={styles.meta}>{ago(r.savedAt)}</span>
                 <span className={styles.go}>Continue &rarr;</span>
               </button>
             </li>
