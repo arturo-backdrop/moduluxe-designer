@@ -365,7 +365,7 @@ function AppMain() {
 
   const handleNew = useCallback(() => {
     if (sceneItems.length > 0) {
-      if (!window.confirm('Start a new design? Your current work will be cleared.')) return;
+      if (!window.confirm('Start a new design? Your current work will be cleared and cannot be recovered (designs are only saved in this browser).')) return;
     }
     clearSavedProject();
     clearSavedImages(allSavedImageIds());

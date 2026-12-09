@@ -30,7 +30,7 @@ export default function ResumeDialog({ recents, onContinue, onNew }) {
           ))}
         </ul>
         <button type="button" className={styles.newBtn} onClick={onNew}>Start a new design</button>
-        <p className={styles.note}>Designs are saved only in this browser on this device, not in the cloud. Clearing your browser data or using another device will not bring them back.</p>
+        <p className={styles.note}>Warning: your designs and graphics are saved only in this browser on this computer, not in the cloud. If you clear your browser cache or site data, they will be deleted, and they will not appear in another browser or device.</p>
       </section>
     </div>
   );
