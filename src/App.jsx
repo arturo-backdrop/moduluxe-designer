@@ -637,7 +637,7 @@ function AppMain() {
         </div>
 
         {/* Header — absolute centered over full viewport */}
-        <div style={{ position: 'absolute', top: '0.75rem', left: 0, right: 0, display: 'flex', justifyContent: 'center', pointerEvents: 'none', zIndex: 10 }}>
+        <div style={{ position: 'absolute', top: '2.4rem', left: 0, right: 0, display: 'flex', justifyContent: 'center', pointerEvents: 'none', zIndex: 10 }}>
           <div style={{ pointerEvents: 'all' }}>
             <Header
               config={CONFIG}
