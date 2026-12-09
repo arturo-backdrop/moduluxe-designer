@@ -47,6 +47,10 @@ Consequences: (a) paths *under* `models/` and `thumbnails/` are the contract, so
 
 `scripts/check-contract.mjs` after a build with `VITE_BASE=/`: required app files exist; `deploy.config.js` imports and has `base`/`manifestUrl`; `build` script unchanged; library manifest parses (3 tables, unique ids, positive sizes); every referenced GLB / thumbnail / preset exists in the library `main`; preset `modelId`s exist; `dist/index.html` refs all start with `/` and exist, hashed bundle present. Known gaps show as warnings (missing `favicon.svg`). It changes nothing and deploys nothing.
 
-## 5. Optional questions for the server team (not blocking)
+## 5. Confirmed by Arturo (2026-12-09, not yet by the server team)
 
-Only if it ever matters: (1) do they pull with credentials or anonymously (would a private repo break it)? (2) how/how often do they update, and is there a staging URL? (3) how do they handle the tracked `deploy.config.js` and the URL rewrite to `/3d-models/`?
+- The server team are contributors on both repos (so they pull with their own GitHub access).
+- They pull only when Arturo tells them to, and they test before going live.
+- `deploy.config.js` exists on purpose as the split point: the server team sets the host-specific values (`base`, `manifestUrl`, ...), we set ours. It is tracked in git so it must keep its shape.
+
+Still open (asked by Arturo in Slack, waiting): whether they build or copy folders, exactly which files/paths they use, what they modify after pulling, and whether a versioned zip would be easier.
