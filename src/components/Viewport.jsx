@@ -2030,29 +2030,52 @@ export default function Viewport({ config, floorSize, sceneItems, onSceneItemsCh
     // Graphic mode: models standing between the camera and the graphic's faces turn see-through so they never hide where the graphic goes.
     // View-only: swaps materials for faded clones on the meshes and puts the originals back on exit, on rebuild and during captures.
     const gfxFade = new Map();   // mesh -> original material(s)
-    let gfxFadeKey = '', gfxFadeCam = '';
+    let gfxFadeKey = '', gfxFadeCam = '', gfxWarmKey = '';
     const gfxFadeMats = new Map();
     function gfxFadedMat(m) {
       let f = gfxFadeMats.get(m);
       if (!f) { f = m.clone(); f.transparent = true; f.opacity = 0.14; f.depthWrite = false; gfxFadeMats.set(m, f); }
       return f;
     }
-    function gfxUnfade() {
-      if (!gfxFade.size && !gfxFadeKey) return;
+    const gfxHidden = new Set();   // the model's own meshes that stand in front of the edited face: hidden outright (a see-through lit wall costs too many fps)
+    // Disposing a clone releases its compiled shader, so the next fade would compile it again (a visible hitch): the clones live as long as the graphic editor is open.
+    function gfxUnfade(keepClones) {
+      if (!gfxFade.size && !gfxHidden.size && !gfxFadeKey && (keepClones || !gfxFadeMats.size)) return;
+      for (const m of gfxHidden) { m.visible = true; delete m.userData.gfxHidden; }
+      gfxHidden.clear();
       for (const [mesh, orig] of gfxFade) { mesh.material = orig; delete mesh.userData.gfxFaded; }
       gfxFade.clear(); gfxFadeKey = ''; gfxFadeCam = '';
-      gfxFadeMats.forEach(m => m.dispose()); gfxFadeMats.clear();
+      if (!keepClones) { gfxFadeMats.forEach(m => m.dispose()); gfxFadeMats.clear(); gfxWarmKey = ''; }
+    }
+    // Compile the see-through version of every material once, when the editor opens, so fading later costs no shader compile
+    function gfxPrewarm() {
+      const seen = new Set(), temp = [];
+      itemGroup.traverse((o) => {
+        if (!o.isMesh || o.isSkinnedMesh || !o.visible || o.userData.isMeta || o.userData.isWallOutline || o.userData.gfxFace || !o.material || Array.isArray(o.material) || seen.has(o.material.uuid) || seen.size >= 40) return;
+        seen.add(o.material.uuid);
+        const t = new THREE.Mesh(o.geometry, gfxFadedMat(o.material)); t.frustumCulled = false; t.matrixAutoUpdate = false; t.matrix.copy(o.matrixWorld); t.matrixWorld.copy(o.matrixWorld); temp.push(t);
+      });
+      temp.forEach(t => scene.add(t));
+      try { renderer.compile(scene, camera); } catch (e) { /* only a warm-up */ }
+      temp.forEach(t => scene.remove(t));
     }
     function gfxUpdateFade(force) {
       const edit = gfxEditRef.current;
       if (!edit || !gfxGraph || captureBusy) { gfxUnfade(); return; }
+      if (gfxWarmKey !== 'on') { gfxWarmKey = 'on'; gfxPrewarm(); }
       const cs = camera.position.x.toFixed(2) + ',' + camera.position.y.toFixed(2) + ',' + camera.position.z.toFixed(2) + '|' + edit.key;
       if (!force && cs === gfxFadeCam) return;
       gfxFadeCam = cs;
       const set = gfxGraph.setOfKey.get(edit.key), keys = set ? set.keys : [edit.key];
       const own = new Set(keys.map(k => splitKey(k).uid));
-      const blockers = new Set(), ray = new THREE.Raycaster(), dir = new THREE.Vector3(), pt = new THREE.Vector3();
+      const blockers = new Set(), ownBlock = new Set(), ray = new THREE.Raycaster(), dir = new THREE.Vector3(), pt = new THREE.Vector3();
       itemGroup.updateMatrixWorld(true);
+      // An Arch Lightbox hides its own graphic behind its own front: the lit planes being edited are never blockers, any other mesh of the same model in the way is hidden
+      const faceMeshes = new Set();
+      for (const k of keys) {
+        const { uid, face } = splitKey(k), root = itemGroup.children.find(c => c.userData.uid === uid);
+        for (const m of root?.userData.gfxFaces?.[face]?.meshes || []) faceMeshes.add(m);
+      }
       for (const k of keys) {
         const g = gfxGraph.geo.get(k); if (!g) continue;
         const c = gfxFaceCenter(g), hMid = g.down ? 0 : (g.bot + g.top) / 2;
@@ -2064,23 +2087,24 @@ export default function Viewport({ config, floorSize, sceneItems, onSceneItemsCh
           dir.copy(p).sub(camera.position); const dist = dir.length(); dir.normalize();
           ray.set(camera.position, dir); ray.far = dist - 0.02;
           for (const h of ray.intersectObjects(itemGroup.children, true)) {
-            if (h.object.userData.isMeta || h.object.userData.isWallOutline || !h.object.visible) continue;
+            if (h.object.userData.isMeta || h.object.userData.isWallOutline || (!h.object.visible && !h.object.userData.gfxHidden)) continue;
             let o = h.object; while (o && o.parent !== itemGroup) o = o.parent;
             if (o && !own.has(o.userData.uid) && o.userData.uid != null) blockers.add(o.userData.uid);
+            else if (o && own.has(o.userData.uid) && ARCH.test(o.userData.modelId || '') && !faceMeshes.has(h.object) && !h.object.userData.gfxRest) ownBlock.add(h.object);
           }
         }
       }
-      const fk = [...blockers].sort().join(',');
+      const fk = [...blockers].sort().join(',') + '|' + [...ownBlock].map(m => m.id).sort((a, b) => a - b).join(',');
       if (fk === gfxFadeKey && !force) return;
-      gfxUnfade(); gfxFadeKey = fk || '-'; gfxFadeCam = cs;
-      for (const root of itemGroup.children) {
-        if (!blockers.has(root.userData.uid)) continue;
-        root.traverse(o => {
-          if (!o.isMesh || o.userData.isMeta || o.userData.isWallOutline || !o.material) return;
-          gfxFade.set(o, o.material); o.userData.gfxFaded = true;
-          o.material = Array.isArray(o.material) ? o.material.map(gfxFadedMat) : gfxFadedMat(o.material);
-        });
-      }
+      gfxUnfade(true); gfxFadeKey = fk || '-'; gfxFadeCam = cs;
+      const fadeMesh = (o) => {
+        if (!o.isMesh || o.userData.isMeta || o.userData.isWallOutline || !o.material || gfxFade.has(o) || !o.visible) return;   // hidden ones (the uncarved original of a lightbox) are not worth a clone
+        if (o.userData.gfxFace) { o.visible = false; o.userData.gfxHidden = true; gfxHidden.add(o); return; }   // lit planes: a see-through clone of the glow shader compiles a new program (a visible hitch) and overdraws: hide them
+        gfxFade.set(o, o.material); o.userData.gfxFaded = true;
+        o.material = Array.isArray(o.material) ? o.material.map(gfxFadedMat) : gfxFadedMat(o.material);
+      };
+      for (const root of itemGroup.children) if (blockers.has(root.userData.uid)) root.traverse(fadeMesh);
+      ownBlock.forEach(fadeMesh);
       wake(100);
     }
     let captureBusy = false;
