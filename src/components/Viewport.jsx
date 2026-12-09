@@ -2037,8 +2037,11 @@ export default function Viewport({ config, floorSize, sceneItems, onSceneItemsCh
       if (!f) { f = m.clone(); f.transparent = true; f.opacity = 0.14; f.depthWrite = false; gfxFadeMats.set(m, f); }
       return f;
     }
+    const gfxHidden = new Set();   // the model's own meshes that stand in front of the edited face: hidden outright (a see-through lit wall costs too many fps)
     function gfxUnfade() {
-      if (!gfxFade.size && !gfxFadeKey) return;
+      if (!gfxFade.size && !gfxHidden.size && !gfxFadeKey) return;
+      for (const m of gfxHidden) { m.visible = true; delete m.userData.gfxHidden; }
+      gfxHidden.clear();
       for (const [mesh, orig] of gfxFade) { mesh.material = orig; delete mesh.userData.gfxFaded; }
       gfxFade.clear(); gfxFadeKey = ''; gfxFadeCam = '';
       gfxFadeMats.forEach(m => m.dispose()); gfxFadeMats.clear();
@@ -2053,7 +2056,7 @@ export default function Viewport({ config, floorSize, sceneItems, onSceneItemsCh
       const own = new Set(keys.map(k => splitKey(k).uid));
       const blockers = new Set(), ownBlock = new Set(), ray = new THREE.Raycaster(), dir = new THREE.Vector3(), pt = new THREE.Vector3();
       itemGroup.updateMatrixWorld(true);
-      // An Arch Lightbox hides its own graphic behind its own front: the lit planes being edited are never blockers, any other mesh of the same model in the way is
+      // An Arch Lightbox hides its own graphic behind its own front: the lit planes being edited are never blockers, any other mesh of the same model in the way is hidden
       const faceMeshes = new Set();
       for (const k of keys) {
         const { uid, face } = splitKey(k), root = itemGroup.children.find(c => c.userData.uid === uid);
@@ -2070,7 +2073,7 @@ export default function Viewport({ config, floorSize, sceneItems, onSceneItemsCh
           dir.copy(p).sub(camera.position); const dist = dir.length(); dir.normalize();
           ray.set(camera.position, dir); ray.far = dist - 0.02;
           for (const h of ray.intersectObjects(itemGroup.children, true)) {
-            if (h.object.userData.isMeta || h.object.userData.isWallOutline || !h.object.visible) continue;
+            if (h.object.userData.isMeta || h.object.userData.isWallOutline || (!h.object.visible && !h.object.userData.gfxHidden)) continue;
             let o = h.object; while (o && o.parent !== itemGroup) o = o.parent;
             if (o && !own.has(o.userData.uid) && o.userData.uid != null) blockers.add(o.userData.uid);
             else if (o && own.has(o.userData.uid) && ARCH.test(o.userData.modelId || '') && !faceMeshes.has(h.object) && !h.object.userData.gfxRest) ownBlock.add(h.object);
@@ -2086,7 +2089,10 @@ export default function Viewport({ config, floorSize, sceneItems, onSceneItemsCh
         o.material = Array.isArray(o.material) ? o.material.map(gfxFadedMat) : gfxFadedMat(o.material);
       };
       for (const root of itemGroup.children) if (blockers.has(root.userData.uid)) root.traverse(fadeMesh);
-      ownBlock.forEach(fadeMesh);
+      ownBlock.forEach((o) => {
+        if (o.userData.gfxFace) { o.visible = false; o.userData.gfxHidden = true; gfxHidden.add(o); }   // the lit planes are the expensive ones
+        else fadeMesh(o);                                                                               // frame, screen, shelves: cheap to ghost
+      });
       wake(100);
     }
     let captureBusy = false;
