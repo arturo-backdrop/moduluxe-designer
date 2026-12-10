@@ -471,6 +471,7 @@ export default function RadialMenu({ stackable=false, x, y, modelName, sockets=[
       // Measure after browser renders the new card content
       requestAnimationFrame(() => {
         state.targetR = getRadius(id);
+        root.dataset.ringMax = String(Math.round(state.targetR + 38));   // current outer radius (grows with the open card): Viewport keeps it inside the free canvas
         cancelAnimationFrame(state.radiusRaf);
         animateRadius();
       });

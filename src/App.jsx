@@ -800,7 +800,7 @@ function AppMain() {
               flexShrink: 0,
             });
             return (
-              <div style={{ position:'absolute', inset:0, pointerEvents:'none', zIndex:9 }}>
+              <div style={{ position:'absolute', inset:0, pointerEvents:'none', zIndex:11 }}>
                 <div ref={radialMenuWrapperRef} style={{
                   position:'absolute',
                   left: radialMenu.x,
@@ -961,7 +961,7 @@ function AppMain() {
           const manifestNames = new Set(manifestSockets.map(s=>s.name));
           const sockets = [...manifestSockets, ...toggleSockets.filter(s=>!manifestNames.has(s.name))];
           return (
-            <div style={{ position:'absolute', inset:0, pointerEvents:'none', zIndex:9 }}>
+            <div style={{ position:'absolute', inset:0, pointerEvents:'none', zIndex:11 }}>
               <RadialMenu
                 key={radialMenu.uid}
                 x={radialMenu.x}

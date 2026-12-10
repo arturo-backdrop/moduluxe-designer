@@ -921,9 +921,13 @@ export default function Viewport({ config, floorSize, sceneItems, onSceneItemsCh
     function clampToSafe(p) {
       const vw = window.innerWidth, vh = window.innerHeight;
       const clamp = (v, lo, hi) => (lo > hi ? (lo + hi) / 2 : Math.min(Math.max(v, lo), hi));
+      // The ring's real size (published by RadialMenu, it grows with the buttons and the open card), so every button
+      // and label stays inside the free canvas, clear of the header pill, bottom bar and side panels
+      const ds = radialMenuWrapperRef?.current?.dataset;
+      const r = Math.max(MENU_RADIUS, Number(ds?.ringR) || 0, Number(ds?.ringMax) || 0);
       return {
-        x: clamp(p.x, SAFE_AREA.left + MENU_RADIUS, vw - SAFE_AREA.right - MENU_RADIUS),
-        y: clamp(p.y, SAFE_AREA.top + MENU_RADIUS, vh - SAFE_AREA.bottom - MENU_RADIUS),
+        x: clamp(p.x, SAFE_AREA.left + r, vw - SAFE_AREA.right - r),
+        y: clamp(p.y, SAFE_AREA.top + r, vh - SAFE_AREA.bottom - r),
       };
     }
     function menuScreenPoint(obj) {
@@ -3429,8 +3433,9 @@ export default function Viewport({ config, floorSize, sceneItems, onSceneItemsCh
         if (selObj) {
           const sp = menuScreenPoint(selObj);
           if (sp && !sp.behind) {
-            radialMenuWrapperRef.current.style.left = sp.x + 'px';
-            radialMenuWrapperRef.current.style.top  = sp.y + 'px';
+            const cp = clampToSafe(sp);   // follows the model, but never leaves the free canvas (top/side/bottom bars)
+            radialMenuWrapperRef.current.style.left = cp.x + 'px';
+            radialMenuWrapperRef.current.style.top  = cp.y + 'px';
           }
         }
       }
