@@ -30,7 +30,7 @@ export default function ResumeDialog({ recents, onContinue, onNew, onDelete }) {
                 <span className={styles.go}>Continue &rarr;</span>
               </button>
               <button type="button" className={styles.del} aria-label={`Delete ${r.name}`} title="Delete this design" onClick={() => setConfirmId(r.id)}>
-                <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d="M3 6h18M8 6V4h8v2M6 6l1 14h10l1-14M10 11v6M14 11v6" /></svg>
+                <svg viewBox="0 0 24 24" width="12" height="12" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d="M3 6h18M8 6V4h8v2M6 6l1 14h10l1-14M10 11v6M14 11v6" /></svg>
               </button>
               {confirmId === r.id && (
                 <div className={styles.confirm} role="alertdialog" aria-label="Confirm delete">
