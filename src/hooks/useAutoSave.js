@@ -89,6 +89,13 @@ export function clearSavedProject() {
   writeIndex((readJson(INDEX_KEY) || []).filter((e) => e.id !== activeId));
 }
 
+/** Delete one saved design from the list, plus the images no other saved design uses. */
+export function deleteSavedDesign(id) {
+  try { localStorage.removeItem(KEY(id)); } catch (e) { /* storage blocked */ }
+  writeIndex((readJson(INDEX_KEY) || []).filter((e) => e.id !== id));
+  clearSavedImages(allSavedImageIds());
+}
+
 /** Image ids used or uploaded by every saved design, so shared graphics are not deleted by mistake. */
 export function allSavedImageIds() {
   const used = new Set();

@@ -4,7 +4,7 @@ import { opEnsureSet, opEnsureRowSet, opCleanup, opRemove, opAdd, faceKey, clear
 import * as gfxApi from './three/graphics/index.js';
 import { CONFIG } from './config.js';
 import { STORAGE_FULL_EVENT, STORAGE_FULL_TEXT } from './storageNotice.js';
-import { useAutoSave, loadSavedProject, clearSavedProject, getActiveId, setActiveId, startNewSession, getRecents, allSavedImageIds } from './hooks/useAutoSave.js';
+import { useAutoSave, loadSavedProject, clearSavedProject, getActiveId, setActiveId, startNewSession, getRecents, allSavedImageIds, deleteSavedDesign } from './hooks/useAutoSave.js';
 import ResumeDialog from './components/ResumeDialog.jsx';
 import { loadModel } from './three/glbParser.js';
 import { toDisplay, fromDisplay } from './units.js';
@@ -242,6 +242,12 @@ function AppMain() {
   const resumeContinue = useCallback((id) => {
     setActiveId(id); applySaved(loadSavedProject()); setResumeList(null); setSessionTick(t => t + 1);
   }, [applySaved]);
+  const resumeDelete = useCallback((id) => {
+    deleteSavedDesign(id);
+    const left = getRecents();
+    if (left.length) setResumeList(left);
+    else { startNewSession(); setResumeList(null); setSessionTick(t => t + 1); }
+  }, []);
   const resumeNew = useCallback(() => { startNewSession(); setResumeList(null); setSessionTick(t => t + 1); }, []);
 
   // Once catalog is ready, restore socket/toggle states from saved project
@@ -569,7 +575,7 @@ function AppMain() {
   }, [pushHistory, checkTourAction]);
 
   if (resumeList) {
-    return <ResumeDialog recents={resumeList} onContinue={resumeContinue} onNew={resumeNew} />;
+    return <ResumeDialog recents={resumeList} onContinue={resumeContinue} onNew={resumeNew} onDelete={resumeDelete} />;
   }
 
   if (!catalogReady) {
