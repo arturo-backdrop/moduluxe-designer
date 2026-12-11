@@ -577,7 +577,7 @@ export default function Viewport({ config, floorSize, sceneItems, onSceneItemsCh
 
     // Hover dot
     const dotMat = new THREE.MeshBasicMaterial({ color: HOVER_DOT_COLOR, depthTest: false });
-    const dot    = new THREE.Mesh(new THREE.SphereGeometry(0.04,16,16), dotMat);
+    const dot    = new THREE.Mesh(new THREE.SphereGeometry(0.02,16,16), dotMat);
     dot.renderOrder=10; dot.visible=false; scene.add(dot);
     let dotBaseY = 0;
 
