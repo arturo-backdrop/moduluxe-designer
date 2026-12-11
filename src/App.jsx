@@ -1033,9 +1033,14 @@ function AppMain() {
                     }
                   } else if (action === 'rotate') {
                     viewportEngRef.current?.rotateObject(radialMenu.uid, data.rotY);
-                    setSceneItems(prev => prev.map(i =>
-                      i.uid === radialMenu.uid ? { ...i, rotY: data.rotY } : i
-                    ));
+                    // one history entry per Rotate press, for the whole selection and everything that followed it
+                    // (memoized per `prev`: React may run an updater twice, and a second run must not add a second entry)
+                    let memo = null;
+                    setSceneItems(prev => {
+                      if (!memo || memo.prev !== prev) memo = { prev, next: prev.map(i => i.uid === radialMenu.uid ? { ...i, rotY: data.rotY } : i) };
+                      pushHistory(memo.next);
+                      return memo.next;
+                    });
                   } else if (action === 'array') {
                     viewportEngRef.current?.applyArray(radialMenu.uid, data.count, data.spacing, data.rows || 1);
                   } else if (action === 'dup') {

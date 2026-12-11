@@ -1863,9 +1863,11 @@ export default function Viewport({ config, floorSize, sceneItems, onSceneItemsCh
     }
     function selectByKeyboard(uid, idx, total) {
       const sourceUid = getSourceUid(uid);
-      setGroupOutline(selectedUids, false);
+      // Right click on a member of a Shift multi-selection keeps the selection (Rotate then turns all of it); anywhere else it selects just that group
+      const menuGroup = getGroupUids(uid);
+      const keepMulti = selectedUids.length > menuGroup.length && menuGroup.every(u => selectedUids.includes(u));
+      if (!keepMulti) { setGroupOutline(selectedUids, false); selectedUids = menuGroup; }
       selectedUid  = sourceUid;
-      selectedUids = getGroupUids(uid);
       if (engRef.current) engRef.current.selectedUidRef.current = sourceUid;
       setGroupOutline(selectedUids, true);
       onRadialMenuRef.current?.(null);
@@ -1879,9 +1881,11 @@ export default function Viewport({ config, floorSize, sceneItems, onSceneItemsCh
     const openModelMenu = (uid, clickPoint = null) => {
       const sourceUid = getSourceUid(uid);
       const savedItem = itemsRef.current.find(i => i.uid === sourceUid);
-      setGroupOutline(selectedUids, false);
+      // Right click on a member of a Shift multi-selection keeps the selection (Rotate then turns all of it); anywhere else it selects just that group
+      const menuGroup = getGroupUids(uid);
+      const keepMulti = selectedUids.length > menuGroup.length && menuGroup.every(u => selectedUids.includes(u));
+      if (!keepMulti) { setGroupOutline(selectedUids, false); selectedUids = menuGroup; }
       selectedUid  = sourceUid;
-      selectedUids = getGroupUids(uid);
       if (engRef.current) engRef.current.selectedUidRef.current = sourceUid;
       setGroupOutline(selectedUids, true);
       const sourceObj = itemGroup.children.find(x => x.userData.uid === sourceUid);
@@ -2362,33 +2366,64 @@ export default function Viewport({ config, floorSize, sceneItems, onSceneItemsCh
         : [uid];
       const prevRotY = source.rotation.y;
       const delta    = rotY - prevRotY;
-      // Animate source rotation
-      rotAnims.set(uid, { from: prevRotY, to: rotY, startTime: performance.now() });
-      // Rotate clones around source origin
-      const ox = source.position.x, oz = source.position.z;
       const cos = Math.cos(delta), sin = Math.sin(delta);
-      groupUids.forEach(cuid => {
-        if (cuid === uid) return;
-        const clone = itemGroup.children.find(x=>x.userData.uid===cuid);
-        if (!clone) return;
-        const dx = clone.position.x - ox, dz = clone.position.z - oz;
-        // 2D rotation: x' = dx*cos - dz*sin, z' = dx*sin + dz*cos  (standard CCW)
+      // Several objects selected with Shift: turn them all together around the centre of their combined bounding box.
+      // A single object (or group) turns as before, around the source's origin.
+      const multi = selectedUids.includes(uid) && selectedUids.length > groupUids.length;
+      const moveUids = multi ? [...selectedUids] : [...groupUids];
+      let ox = source.position.x, oz = source.position.z;
+      if (multi) {
+        const box = new THREE.Box3();
+        moveUids.forEach(u => { const c = itemGroup.children.find(x=>x.userData.uid===u); if (c) { c.updateWorldMatrix(true, true); box.union(solidBox(c)); } });
+        if (!box.isEmpty()) { ox = (box.min.x + box.max.x) / 2; oz = (box.min.z + box.max.z) / 2; }
+      }
+      // Pieces that sit ON TOP of a turning piece (stacked: their underside is at its top and their footprint overlaps it)
+      // follow it, and so do the ones stacked on those. Side-by-side neighbours are not attached to anything in the data, so they stay.
+      const moving = new Set(moveUids);
+      const restingOn = (top, base) => {
+        const tb = solidBox(top), bb = solidBox(base);
+        if (tb.isEmpty() || bb.isEmpty()) return false;
+        const overlapX = Math.min(tb.max.x, bb.max.x) - Math.max(tb.min.x, bb.min.x);
+        const overlapZ = Math.min(tb.max.z, bb.max.z) - Math.max(tb.min.z, bb.min.z);
+        return overlapX > 0.02 && overlapZ > 0.02 && Math.abs(tb.min.y - bb.max.y) < 0.03;
+      };
+      const stackedFollowers = [];
+      for (let grew = true; grew;) {
+        grew = false;
+        for (const c of itemGroup.children) {
+          const cu = c.userData.uid;
+          if (!cu || moving.has(cu) || c.userData.isMeta) continue;
+          c.updateWorldMatrix(true, true);
+          for (const mu of moving) {
+            const m = itemGroup.children.find(x => x.userData.uid === mu);
+            if (m && restingOn(c, m)) { moving.add(cu); stackedFollowers.push(cu); grew = true; break; }
+          }
+        }
+      }
+      moveUids.push(...stackedFollowers);
+      const turned = new Map();   // uid -> { x, z } for the React state
+      moveUids.forEach(cuid => {
+        if (!multi && cuid === uid) { rotAnims.set(uid, { from: prevRotY, to: rotY, startTime: performance.now() }); return; }
+        const c = itemGroup.children.find(x=>x.userData.uid===cuid);
+        if (!c) return;
+        const dx = c.position.x - ox, dz = c.position.z - oz;
         // Three.js rotY is CCW so we negate sin for CW visual match
         const nx = dx*cos + dz*sin + ox;
         const nz = -dx*sin + dz*cos + oz;
+        turned.set(cuid, { x: nx, z: nz });
         rotAnims.set(cuid, {
-          from: clone.rotation.y, to: clone.rotation.y + delta,
+          from: c.rotation.y, to: c.rotation.y + delta,
           startTime: performance.now(),
-          posAnim: { fromX: clone.position.x, fromZ: clone.position.z, toX: nx, toZ: nz }
+          posAnim: { fromX: c.position.x, fromZ: c.position.z, toX: nx, toZ: nz }
         });
       });
       // Update React state
       const next = itemsRef.current.map(i => {
-        if (!groupUids.includes(i.uid) || i.uid === uid) return i;
-        const dx = i.x - ox, dz = i.z - oz;
-        return { ...i, x: dx*cos + dz*sin + ox, z: -dx*sin + dz*cos + oz, rotY: i.rotY + delta };
+        const t = turned.get(i.uid);
+        return t ? { ...i, x: t.x, z: t.z, rotY: (i.rotY || 0) + delta } : i;
       });
       onChangeRef.current?.(next);
+      wake();
     }
 
     function applyColor(uid, color) {
