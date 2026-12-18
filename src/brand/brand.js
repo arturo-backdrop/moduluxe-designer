@@ -40,18 +40,39 @@ const normHex = (v) => { const m = typeof v === 'string' && HEX.exec(v.trim()); 
 const text = (v) => (typeof v === 'string' && v.trim() ? v.trim() : null);
 
 /**
+ * Pasted text often comes from Markdown or rich text: trailing backslashes, "\:" escapes, "&#x20;" entities, curly quotes, non-breaking spaces.
+ * Clean those up so JSON.parse sees plain JSON.
+ */
+export function cleanPasted(raw) {
+  let t = String(raw || '');
+  for (let i = 0; i < 2; i++) {                                                 // twice: "&amp;#x20;" needs two passes
+    t = t.replace(/&#x([0-9a-f]+);/gi, (m, h) => String.fromCodePoint(parseInt(h, 16)))
+      .replace(/&#(\d+);/g, (m, d) => String.fromCodePoint(+d))
+      .replace(/&quot;/g, '"').replace(/&nbsp;/g, ' ').replace(/&lt;/g, '<').replace(/&gt;/g, '>').replace(/&amp;/g, '&');
+  }
+  return t
+    .replace(/[\u201C\u201D\u201E\u201F\u2033]/g, '"').replace(/[\u2018\u2019]/g, "'")
+    .replace(/[\u00A0\u2000-\u200B\u202F\uFEFF]/g, ' ')
+    .replace(/\\[ \t]*$/gm, '')                                                 // a backslash that ends a line (Markdown line break)
+    .replace(/\\(?!["\\/bfnrtu])/g, '')                                         // "\:" "\_" "\-"… (Markdown escapes); real JSON escapes stay
+    .replace(/^```(?:json)?\s*|\s*```$/g, '');                                   // a code fence around it
+}
+const lineOf = (src, msg) => { const m = /position (\d+)/.exec(msg || ''); if (!m) return ''; const pos = +m[1], line = src.slice(0, pos).split('\n').length; return ` (around line ${line})`; };
+
+/**
  * Pasted text → { brand, notices, error }. Never throws: whatever is usable is kept, the rest becomes a notice.
  * `error` is set only when nothing usable is left (not JSON at all, or no logo, color or image).
  */
 export function parseBrand(raw) {
   const notices = [];
-  let obj = null, src = String(raw || '').trim();
+  let obj = null, src = cleanPasted(raw).trim(), why = '';
   if (!src) return { brand: null, notices, error: 'Paste your brand JSON first.' };
   try { obj = JSON.parse(src); } catch (e) {
+    why = lineOf(src, e.message);
     const a = src.indexOf('{'), b = src.lastIndexOf('}');                  // people paste with a sentence around it
-    if (a >= 0 && b > a) { try { obj = JSON.parse(src.slice(a, b + 1)); } catch (e2) { /* below */ } }
+    if (a >= 0 && b > a) { try { obj = JSON.parse(src.slice(a, b + 1)); } catch (e2) { why = lineOf(src.slice(a, b + 1), e2.message); } }
   }
-  if (!obj || typeof obj !== 'object' || Array.isArray(obj)) return { brand: null, notices, error: 'That does not look like JSON. It should start with { and look like the example.' };
+  if (!obj || typeof obj !== 'object' || Array.isArray(obj)) return { brand: null, notices, error: `That is not valid JSON${why}. Check for a missing comma or quote; it should look like the example.` };
   const brand = { logo: text(obj.logo), primaryColor: normHex(obj.primaryColor), secondaryColor: normHex(obj.secondaryColor), companyName: text(obj.companyName), tagLine: text(obj.tagLine), heroImages: [] };
   if (obj.logo != null && !brand.logo) notices.push('"logo" should be an image address.');
   if (obj.primaryColor != null && !brand.primaryColor) notices.push('"primaryColor" is not a valid color (use something like #0B3C5D).');

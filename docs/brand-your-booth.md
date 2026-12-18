@@ -17,7 +17,7 @@ Code: `src/brand/` (templates, planning, state) and `src/components/BrandFlow.js
 { "logo": "url_to_logo", "primaryColor": "#HEX", "secondaryColor": "#HEX", "companyName": "name", "tagLine": "tagline", "heroImages": ["url_1", "url_2"] }
 ```
 
-Invalid JSON shows a notice; missing or invalid fields are reported and whatever is present is used. All fields are stored (in `localStorage`, key `moduluxe-brand:v1`); only the two rules below use them today.
+Text copied from Markdown or rich text is cleaned first (trailing `\`, `\:` escapes, `&#x20;` entities, curly quotes, code fences). Invalid JSON shows an error with the line; missing or invalid fields are reported and whatever is present is used. All fields are stored (in `localStorage`, key `moduluxe-brand:v1`); only the two rules below use them today.
 Image addresses must allow other websites to load them (CORS). If one does not, the notice says which image failed and the rest still applies. `data:` URLs always work, and the sample uses generated images.
 
 ## Template rules (`src/brand/brand.js`, `RULES`)
