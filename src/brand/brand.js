@@ -136,7 +136,18 @@ async function loadImage(url, label, brand, fails) {
     if (!/^(data|blob):/.test(src)) img.crossOrigin = 'anonymous';           // without it the canvas would be tainted and the texture unusable
     const timer = setTimeout(() => { fails.push(`${label} took too long to load.`); resolve(null); }, 15000);
     img.onload = () => { clearTimeout(timer); resolve(img.naturalWidth ? { img, w: img.naturalWidth, h: img.naturalHeight || img.naturalWidth } : (fails.push(`${label} has no size${svgErr ? ` (${svgErr.message})` : ''}. For an SVG, it needs a width and height or a viewBox.`), null)); };
-    img.onerror = () => { clearTimeout(timer); fails.push(`${label} could not be loaded${svgErr ? ` (${svgErr.message})` : ''}: the address may be wrong, or its website does not allow other sites to use its images (CORS). Try another link, or a data: URL.`); resolve(null); };
+    img.onerror = async () => {
+      clearTimeout(timer);
+      // tell a wrong address from a website that refuses other sites: a no-cors request only fails when the address cannot be reached at all
+      let reachable = true;
+      if (!/^(data|blob):/.test(src)) { try { await fetch(src, { mode: 'no-cors', cache: 'no-store' }); } catch (e) { reachable = false; } }
+      console.info('[brand] could not load', label, src.slice(0, 200), reachable ? '(reachable: blocked by CORS or not an image)' : '(unreachable)');
+      const why = svgErr ? ` (${svgErr.message})` : '';
+      fails.push(reachable
+        ? `${label} could not be used${why}: the website answered but does not let other sites use its images (CORS), or the link is not an image file. Upload-free fix: use another link, or paste the image as a data: URL.`
+        : `${label} could not be reached${why}: check the address for typos (${src.slice(0, 80)}).`);
+      resolve(null);
+    };
     img.src = src;
   });
 }
