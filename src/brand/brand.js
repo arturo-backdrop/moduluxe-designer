@@ -106,15 +106,37 @@ function sampleSvg(kind, brand) {
   }[kind];
   return `data:image/svg+xml;charset=utf-8,${encodeURIComponent(svg)}`;
 }
+const isSvgUrl = (u) => /^data:image\/svg/i.test(u) || /\.svg(\?|#|$)/i.test(u);
+/**
+ * An SVG without width/height (only a viewBox) has no size in some browsers, and a small one rasterizes blurry.
+ * Read its text, give it an explicit size (longest side SVG_PX) and return a data URL; null if it cannot be read.
+ */
+const SVG_PX = 1600;
+async function sizedSvgUrl(url) {
+  let txt;
+  if (url.startsWith('data:')) { const i = url.indexOf(','); txt = /;base64/i.test(url.slice(0, i)) ? atob(url.slice(i + 1)) : decodeURIComponent(url.slice(i + 1)); }
+  else { const r = await fetch(url, { mode: 'cors' }); if (!r.ok) throw new Error(`HTTP ${r.status}`); txt = await r.text(); }
+  const tag = /<svg\b[^>]*>/i.exec(txt); if (!tag) throw new Error('not an SVG');
+  const num = (name) => { const m = new RegExp(`\\s${name}\\s*=\\s*["']\\s*([0-9.]+)\\s*(px)?\\s*["']`, 'i').exec(tag[0]); return m ? parseFloat(m[1]) : 0; };   // "100%" and "10em" do not count
+  const vb = /viewBox\s*=\s*["']\s*([-0-9.eE]+)[\s,]+([-0-9.eE]+)[\s,]+([-0-9.eE]+)[\s,]+([-0-9.eE]+)\s*["']/i.exec(tag[0]);
+  let w = num('width'), h = num('height');
+  if (vb) { const vw = parseFloat(vb[3]), vh = parseFloat(vb[4]); if (vw > 0 && vh > 0) { if (!w && !h) { w = vw; h = vh; } else if (!h) h = (w * vh) / vw; else if (!w) w = (h * vw) / vh; } }
+  if (!w || !h) throw new Error('the SVG has no width, height or viewBox');
+  const k = SVG_PX / Math.max(w, h);
+  const head = tag[0].replace(/\s(width|height)\s*=\s*("[^"]*"|'[^']*')/gi, '').replace(/<svg\b/i, `<svg width="${Math.round(w * k)}" height="${Math.round(h * k)}"`);
+  const out = txt.replace(tag[0], head);
+  return `data:image/svg+xml;charset=utf-8,${encodeURIComponent(out)}`;
+}
 /** Load an image. Resolves { img, w, h } or null (CORS, 404…); `fails` collects a readable reason. */
-function loadImage(url, label, brand, fails) {
-  const src = url.startsWith('sample:') ? sampleSvg(url.slice(7), brand) : url;
+async function loadImage(url, label, brand, fails) {
+  let src = url.startsWith('sample:') ? sampleSvg(url.slice(7), brand) : url, svgErr = null;
+  if (isSvgUrl(src)) { try { src = await sizedSvgUrl(src); } catch (e) { svgErr = e; } }   // on failure still try it as a plain image below
   return new Promise((resolve) => {
     const img = new Image();
     if (!/^(data|blob):/.test(src)) img.crossOrigin = 'anonymous';           // without it the canvas would be tainted and the texture unusable
     const timer = setTimeout(() => { fails.push(`${label} took too long to load.`); resolve(null); }, 15000);
-    img.onload = () => { clearTimeout(timer); resolve(img.naturalWidth ? { img, w: img.naturalWidth || 600, h: img.naturalHeight || 240 } : (fails.push(`${label} has no size (is it an SVG without width and height?).`), null)); };
-    img.onerror = () => { clearTimeout(timer); fails.push(`${label} could not be loaded. The address may be wrong, or its server does not allow other websites to use it. Try a direct link to the image file.`); resolve(null); };
+    img.onload = () => { clearTimeout(timer); resolve(img.naturalWidth ? { img, w: img.naturalWidth, h: img.naturalHeight || img.naturalWidth } : (fails.push(`${label} has no size${svgErr ? ` (${svgErr.message})` : ''}. For an SVG, it needs a width and height or a viewBox.`), null)); };
+    img.onerror = () => { clearTimeout(timer); fails.push(`${label} could not be loaded${svgErr ? ` (${svgErr.message})` : ''}: the address may be wrong, or its website does not allow other sites to use its images (CORS). Try another link, or a data: URL.`); resolve(null); };
     img.src = src;
   });
 }
