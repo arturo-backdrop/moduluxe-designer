@@ -2,6 +2,7 @@ import React, { useState, useCallback, useEffect, useRef } from 'react';
 import GraphicEditor from './components/GraphicEditor.jsx';
 import BrandFlow from './components/BrandFlow.jsx';
 import useBrand from './brand/useBrand.js';
+import * as brandMod from './brand/brand.js';
 import { opEnsureSet, opEnsureRowSet, opCleanup, opRemove, opAdd, faceKey, clearSavedImages } from './three/graphics/index.js';
 import * as gfxApi from './three/graphics/index.js';
 import { CONFIG } from './config.js';
@@ -83,7 +84,7 @@ function AppMain() {
   const radialMenuWrapperRef = useRef(null);
   const viewportEngRef       = useRef(null);
   // handle for the headless regression tests (tests/), only when the page is opened with ?test
-  useEffect(() => { if (new URLSearchParams(location.search).has('test')) window.__moduluxe = { eng: () => viewportEngRef.current, gfx: gfxApi, setItems: setSceneItems, openGraphic: (uid) => openGraphic(uid), editFace: (key) => { setGfxEdit({ key }); setTimeout(() => viewportEngRef.current?.gfx?.focus(key), 150); } }; }, []);
+  useEffect(() => { if (new URLSearchParams(location.search).has('test')) window.__moduluxe = { brandApi: brandMod, eng: () => viewportEngRef.current, gfx: gfxApi, setItems: setSceneItems, openGraphic: (uid) => openGraphic(uid), editFace: (key) => { setGfxEdit({ key }); setTimeout(() => viewportEngRef.current?.gfx?.focus(key), 150); } }; }, []);
   const [captureMode,    setCaptureMode]    = useState(null);  // null | 'ai' | 'screenshot'
   const [screenshot,     setScreenshot]     = useState(null);  // PNG data URL shown in ScreenshotModal
   const [overlapPrompt,  setOverlapPrompt]  = useState(null); // preset waiting for "place it on top?" answer

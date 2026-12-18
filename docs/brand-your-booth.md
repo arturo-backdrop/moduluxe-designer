@@ -27,7 +27,8 @@ Image addresses must allow other websites to load them (CORS). If one does not, 
 | `logo` | Solid `primaryColor` background with the logo centred at `LOGO_SCALE` (0.6) of the surface; the logo is fitted inside that box. With *No logo* (or no logo given) the company name is drawn instead. |
 | `hero` | A hero image expanded to the largest size that keeps its aspect ratio and covers the surface, cropped to fit (centred). |
 
-`assign()` decides which rule each surface gets: heroes go on large wall panels (at least 0.8 m × 1.2 m, fronts first, spread evenly), the logo rule on the rest; with fewer heroes than surfaces the others get the logo rule; with no hero (or no logo) the other rule is used everywhere. Surfaces narrower than 0.3 m (poles) and LED models are skipped. If the booth has no header, counter, etc., nothing is applied there.
+`assign()` decides which rule each surface gets: heroes go on large wall panels (at least 0.8 m × 1.2 m, fronts first, spread evenly), the logo rule on the rest; with fewer heroes than surfaces the others get the logo rule; with no hero (or no logo) the other rule is used everywhere. Every graphic-capable surface is dressed, including narrow tower sides and corner poles (logo rule, fitted inside the surface); only LED models and slivers the graphics engine does not treat as a panel are skipped.
+Logos: a JPG's white background is removed automatically (white connected to the image border becomes transparent, soft edge, interior whites kept). It is skipped when the logo already has transparency, has no clear white border, or would lose more than `MAX_CLEARED` (60%) of its own area. Constants `WHITE_MIN`, `FEATHER_*`, `MAX_CLEARED` in `brand.js`. If the booth has no header, counter, etc., nothing is applied there.
 More rules (per surface type, multi-panel graphics) plug into `RULES` and `assign()`; none are built yet.
 
 ## What is never touched

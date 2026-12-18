@@ -18,10 +18,16 @@ import { splitKey, newId, baseFace } from '../three/graphics/common.js';
 
 /** Logo size on a logo card, as a fraction of the surface (the logo is fitted inside a box this big). Tweak freely. */
 export const LOGO_SCALE = 0.6;
-/** Surfaces narrower than this (metres) are not dressed (corner poles, edges). */
-export const MIN_SURFACE_W = 0.3;
+/** Surfaces narrower than this (metres) are not dressed. Tiny on purpose: tower sides (~0.3 m) and corner poles (~0.04 m) take graphics too; the graphics engine already drops slivers. */
+export const MIN_SURFACE_W = 0.02;
 /** A surface at least this big counts as a "large wall panel" and is the first to receive a hero image. */
 export const LARGE_W = 0.8, LARGE_H = 1.2;
+/** Logo background removal: edge-connected pixels whose darkest channel is at least this (0-255) count as "white". */
+export const WHITE_MIN = 232;
+/** Pixels this close to the cleared area, and between FEATHER_MIN and WHITE_MIN, are faded out softly (no white halo around the logo). */
+export const FEATHER_MIN = 150, FEATHER_PX = 2;
+/** Give up (keep the original) if more than MAX_CLEARED of the logo's own area (the box around what is left) would be cleared, less than MIN_WHITE_BORDER of its border is white, or less than MIN_KEPT of the image is left. */
+export const MAX_CLEARED = 0.6, MIN_WHITE_BORDER = 0.9, MIN_KEPT = 0.005;
 /** Longest side of a rendered card, in pixels. */
 export const MAX_CARD_PX = 1536;
 export const STYLES = [
@@ -114,13 +120,65 @@ function loadImage(url, label, brand, fails) {
 }
 export async function loadBrandImages(brand) {
   const fails = [];
-  const logo = brand.logo ? await loadImage(brand.logo, 'The logo', brand, fails) : null;
+  let logo = brand.logo ? await loadImage(brand.logo, 'The logo', brand, fails) : null;
+  if (logo) logo = removeLogoBackground(logo) || logo;
   const heroes = (await Promise.all(brand.heroImages.map((u, i) => loadImage(u, `Hero image ${i + 1}`, brand, fails)))).filter(Boolean);
   return { logo, heroes, fails };
 }
 
+/**
+ * A JPG logo comes with a white background that would show as a plate on a colored card. Make the white that touches the image border transparent
+ * (flood fill from the border, so whites inside the logo stay), with a soft edge. Returns { img, w, h } (a canvas) or null to keep the original:
+ * already transparent, no clear white border, or it would clear too much.
+ */
+export function removeLogoBackground(src) {
+  const MAXPX = 1600, k = Math.min(1, MAXPX / Math.max(src.w, src.h)), w = Math.max(1, Math.round(src.w * k)), h = Math.max(1, Math.round(src.h * k));
+  const cv = document.createElement('canvas'); cv.width = w; cv.height = h;
+  const x = cv.getContext('2d', { willReadFrequently: true });
+  try { x.drawImage(src.img, 0, 0, w, h); var data = x.getImageData(0, 0, w, h); } catch (e) { return null; }
+  const d = data.data, N = w * h;
+  for (let i = 3; i < d.length; i += 4) if (d[i] < 250) return null;                 // it already has transparency
+  const m = (i) => Math.min(d[i * 4], d[i * 4 + 1], d[i * 4 + 2]);
+  let white = 0, border = 0;
+  const edge = (i) => { const px = i % w, py = (i / w) | 0; return px === 0 || py === 0 || px === w - 1 || py === h - 1; };
+  for (let i = 0; i < N; i++) if (edge(i)) { border++; if (m(i) >= WHITE_MIN) white++; }
+  if (white / border < MIN_WHITE_BORDER) return null;                                // no clear white border
+  const clear = new Uint8Array(N), stack = [];
+  for (let i = 0; i < N; i++) if (edge(i) && m(i) >= WHITE_MIN) { clear[i] = 1; stack.push(i); }
+  while (stack.length) {
+    const i = stack.pop(), px = i % w, py = (i / w) | 0;
+    for (const j of [px > 0 ? i - 1 : -1, px < w - 1 ? i + 1 : -1, py > 0 ? i - w : -1, py < h - 1 ? i + w : -1]) if (j >= 0 && !clear[j] && m(j) >= WHITE_MIN) { clear[j] = 1; stack.push(j); }
+  }
+  // how much of the logo's own area (the box around what is left) would go: a logo with wide margins is fine, one that turns to dust is not
+  let x0 = w, y0 = h, x1 = -1, y1 = -1, kept = 0;
+  for (let i = 0; i < N; i++) if (!clear[i]) { const px = i % w, py = (i / w) | 0; kept++; if (px < x0) x0 = px; if (px > x1) x1 = px; if (py < y0) y0 = py; if (py > y1) y1 = py; }
+  if (kept < N * MIN_KEPT) return null;                                              // nothing left
+  let inBox = 0; for (let py = y0; py <= y1; py++) for (let px = x0; px <= x1; px++) inBox += clear[py * w + px];
+  if (inBox / ((x1 - x0 + 1) * (y1 - y0 + 1)) > MAX_CLEARED) return null;            // would eat the logo
+  for (let i = 0; i < N; i++) if (clear[i]) d[i * 4 + 3] = 0;
+  // soft edge: grayish pixels next to the cleared area fade with how white they are
+  let frontier = [];
+  for (let i = 0; i < N; i++) if (clear[i]) frontier.push(i);
+  const seen = new Uint8Array(N);
+  for (let step = 0; step < FEATHER_PX; step++) {
+    const next = [];
+    for (const i of frontier) {
+      const px = i % w, py = (i / w) | 0;
+      for (const j of [px > 0 ? i - 1 : -1, px < w - 1 ? i + 1 : -1, py > 0 ? i - w : -1, py < h - 1 ? i + w : -1]) {
+        if (j < 0 || clear[j] || seen[j]) continue;
+        seen[j] = 1; const mm = m(j);
+        if (mm > FEATHER_MIN) d[j * 4 + 3] = Math.round(255 * Math.max(0, Math.min(1, (WHITE_MIN - mm) / (WHITE_MIN - FEATHER_MIN))) ) || 0;
+        next.push(j);
+      }
+    }
+    frontier = next;
+  }
+  x.putImageData(data, 0, 0);
+  return { img: cv, w, h };
+}
+
 // ── template rules ───────────────────────────────────────
-const cardSize = (aspect) => (aspect >= 1 ? { cw: MAX_CARD_PX, ch: Math.max(64, Math.round(MAX_CARD_PX / aspect)) } : { cw: Math.max(64, Math.round(MAX_CARD_PX * aspect)), ch: MAX_CARD_PX });
+const cardSize = (aspect) => (aspect >= 1 ? { cw: MAX_CARD_PX, ch: Math.max(8, Math.round(MAX_CARD_PX / aspect)) } : { cw: Math.max(8, Math.round(MAX_CARD_PX * aspect)), ch: MAX_CARD_PX });
 const makeCanvas = (aspect) => { const { cw, ch } = cardSize(aspect), c = document.createElement('canvas'); c.width = cw; c.height = ch; return c; };
 const isDark = (hex) => { const n = parseInt(hex.slice(1), 16), r = n >> 16, g = (n >> 8) & 255, b = n & 255; return 0.299 * r + 0.587 * g + 0.114 * b < 150; };
 
