@@ -4,7 +4,7 @@ import { useState, useRef, useCallback, useEffect } from 'react';
 import { setRevealStyle } from '../three/graphics/index.js';
 import { parseBrand, planBrand, applyPatches, stripBrand, hasBrandGfx, loadBrandImages, loadStoredBrand, saveStoredBrand, SAMPLE_JSON } from './brand.js';
 
-const REVEAL_MS = 2200;      // graphics sweep on, bottom to top, all surfaces at once
+const REVEAL_MS = 1500;      // graphics sweep on, bottom to top, all surfaces at once
 const MIN_LOADING_MS = 900;  // the loading screen stays long enough to read
 
 const wait = (ms) => new Promise((r) => setTimeout(r, ms));
@@ -40,6 +40,8 @@ export default function useBrand({ engRef, sceneItems, setSceneItems, setAndPush
     if (!itemsRef.current.length) { setHint('Add a preset or a few panels first, then dress them with your brand.'); setTimeout(() => setHint(null), 5000); return; }
     setNudge(false); setError(null); setStep('ask');
   }, []);
+  /** After "Start with a preset": a preset is a complete booth, so skip "Is your design finished?" and ask for the brand straight away. */
+  const startAfterPreset = useCallback(() => { setNudge(false); setError(null); setStep('paste'); }, []);
   const close = useCallback(() => { setStep(null); setError(null); }, []);
   const askNow = useCallback(() => { setError(null); setStep('paste'); }, []);
   const openPaste = useCallback(() => { setError(null); setStep('paste'); }, []);
@@ -56,8 +58,8 @@ export default function useBrand({ engRef, sceneItems, setSceneItems, setAndPush
       const upd = (prev) => applyPatches(prev, p.patches);
       if (replay) setSceneItems(upd); else setAndPush(upd);
       seenCount.current = itemsRef.current.length;
-    }, riseMs + 250);
-    later(() => { setRevealStyle(null); setStep('done'); }, riseMs + 250 + REVEAL_MS + 500);
+    }, riseMs + 80);
+    later(() => { setRevealStyle(null); setStep('done'); }, riseMs + 80 + REVEAL_MS + 400);
   }, [setAndPush, setSceneItems]);
 
   /** Paste → validate → build the cards → reveal. */
@@ -69,6 +71,7 @@ export default function useBrand({ engRef, sceneItems, setSceneItems, setAndPush
     setStep('loading'); setBusy(true);
     const t0 = performance.now();
     const imgs = await loadBrandImages(r.brand);
+    for (let i = 0; i < 60 && !(eng()?.gfx?.freshGraph().geo.size); i++) await wait(250);   // a preset's models may still be loading
     const out = await planBrand({ brand: r.brand, graph: eng().gfx.freshGraph(), items: itemsRef.current, style, noLogo, replaceAuto: true, images: imgs });
     const left = MIN_LOADING_MS - (performance.now() - t0); if (left > 0) await wait(left);
     setBusy(false);
@@ -134,6 +137,6 @@ export default function useBrand({ engRef, sceneItems, setSceneItems, setAndPush
 
   return {
     step, brand, style, noLogo, raw, setRaw, error, notices, hint, nudge, busy, branded,
-    start, close, askNow, openPaste, useSample, submit, skip, replay, startOver, keep, reapply, setStyle, setNoLogo, removeBrand, forgetBrand, dismissNudge,
+    start, startAfterPreset, close, askNow, openPaste, useSample, submit, skip, replay, startOver, keep, reapply, setStyle, setNoLogo, removeBrand, forgetBrand, dismissNudge,
   };
 }

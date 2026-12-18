@@ -2987,10 +2987,11 @@ export default function Viewport({ config, floorSize, sceneItems, onSceneItemsCh
       },
       // "Brand your booth" reveal: every piece grows up from the floor, one after the other. Returns how long it takes (ms).
       brand: {
-        rise: ({ stagger = 140, dur = 650 } = {}) => {
+        rise: ({ maxStagger = 550, dur = 380 } = {}) => {
           const now = performance.now();
           const list = [...itemGroup.children].sort((a, b) => (a.position.x - b.position.x) || (a.position.z - b.position.z));
-          const total = list.length ? Math.min(stagger * (list.length - 1), 2600) : 0, step = list.length > 1 ? total / (list.length - 1) : 0;
+          // however many pieces there are, they all appear within maxStagger + dur
+          const total = list.length > 1 ? Math.min(maxStagger, 140 * (list.length - 1)) : 0, step = list.length > 1 ? total / (list.length - 1) : 0;
           list.forEach((container, i) => {
             const k = spawnAnims.findIndex((a) => a.container === container); if (k >= 0) spawnAnims.splice(k, 1);
             container.scale.set(1, 0.01, 1);

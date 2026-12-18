@@ -9,7 +9,7 @@
 //
 // Templates are small pluggable rules in RULES. Two exist today:
 //   logo   solid primaryColor background with the logo centred at LOGO_SCALE of the surface
-//   hero   a hero image expanded to cover the surface (fixed aspect ratio) and cropped to fit
+//   hero   a hero image kept whole (original aspect ratio) on ONE panel, as large as fits; the user can move and scale it afterwards
 // Later rules (per surface type, multi-panel graphics…) are added to RULES and to `assign`, nothing else changes.
 // ─────────────────────────────────────────────────────────────
 import { registerImage } from '../three/graphics/store.js';
@@ -28,6 +28,8 @@ export const WHITE_MIN = 232;
 export const FEATHER_MIN = 150, FEATHER_PX = 2;
 /** Give up (keep the original) if more than MAX_CLEARED of the logo's own area (the box around what is left) would be cleared, less than MIN_WHITE_BORDER of its border is white, or less than MIN_KEPT of the image is left. */
 export const MAX_CLEARED = 0.6, MIN_WHITE_BORDER = 0.9, MIN_KEPT = 0.005;
+/** Longest side of a hero image kept whole, in pixels. */
+export const HERO_PX = 2048;
 /** Longest side of a rendered card, in pixels. */
 export const MAX_CARD_PX = 1536;
 export const STYLES = [
@@ -232,11 +234,11 @@ export const RULES = {
     }
     return cv;
   },
-  /** The hero image expanded to the largest size that keeps its aspect ratio and covers the surface, cropped to fit (centred). */
-  hero({ aspect, hero }) {
-    const cv = makeCanvas(aspect), x = cv.getContext('2d'), W = cv.width, H = cv.height;
-    const s = Math.max(W / hero.w, H / hero.h), w = hero.w * s, h = hero.h * s;
-    x.imageSmoothingQuality = 'high'; x.drawImage(hero.img, (W - w) / 2, (H - h) / 2, w, h);
+  /** The hero image as it is (whole, original aspect ratio, capped at HERO_PX): it is placed on one panel uncropped, and the user can move and scale it in the Graphic editor. */
+  hero({ hero }) {
+    const k = Math.min(1, HERO_PX / Math.max(hero.w, hero.h)), cv = document.createElement('canvas');
+    cv.width = Math.max(1, Math.round(hero.w * k)); cv.height = Math.max(1, Math.round(hero.h * k));
+    const x = cv.getContext('2d'); x.imageSmoothingQuality = 'high'; x.drawImage(hero.img, 0, 0, cv.width, cv.height);
     return cv;
   },
 };
@@ -263,21 +265,23 @@ export function surfaces(graph) {
 }
 const isLarge = (s) => s.w >= LARGE_W && s.h >= LARGE_H;
 
-/** Decide a rule for every surface (key -> 'hero' | 'logo' | null). Pluggable: add rules here (per surface type, multi-panel…). */
-export function assign(list, { style, heroCount, logoOk }) {
-  const out = new Map();
-  if (!heroCount && !logoOk) return out;
-  const large = list.filter(isLarge), hero = new Set();
-  if (heroCount) {
-    if (!logoOk) list.forEach((s) => hero.add(s.key));                           // no logo to use: the photos are all we have
-    else if (style === 'photos') large.forEach((s) => hero.add(s.key));
-    else if (style === 'mix' && large.length) {                                  // photos spread evenly over the large panels, logo cards between them
-      const fronts = large.filter((s) => baseFace(s.face) === 'front'), pool = fronts.length ? fronts : large;   // the fronts are what people see first
-      const picks = Math.min(heroCount, pool.length);
-      for (let j = 0; j < picks; j++) hero.add(pool[Math.floor((j * pool.length) / picks)].key);
-    }
-  }
-  for (const s of list) out.set(s.key, hero.has(s.key) ? 'hero' : (logoOk ? 'logo' : null));
+/**
+ * Decide a rule for every surface (key -> 'hero' | 'logo' | null). Pluggable: add rules here (per surface type, multi-panel…).
+ * Each hero image goes whole on ONE panel: the large wall panel (fronts first) whose proportions are closest to the image, so little is left empty.
+ * Every other surface gets the logo rule. `heroAspects[i]` is the aspect (w/h) of hero i; the result also carries `heroOf` (key -> hero index).
+ */
+export function assign(list, { style, heroAspects = [], logoOk }) {
+  const out = new Map(); out.heroOf = new Map();
+  if (!heroAspects.length && !logoOk) return out;
+  const large = list.filter(isLarge), fronts = large.filter((s) => baseFace(s.face) === 'front');
+  const pool = (style === 'photos' ? large : (fronts.length ? fronts : large)).slice();
+  if (!pool.length) pool.push(...[...list].sort((a, b) => b.w * b.h - a.w * a.h).slice(0, heroAspects.length));   // a small booth: its biggest surfaces
+  if (style !== 'logo') heroAspects.forEach((asp, i) => {
+    let best = -1, bestD = Infinity;
+    pool.forEach((s, j) => { const d = Math.abs(Math.log((s.w / s.h) / asp)); if (d < bestD) { bestD = d; best = j; } });
+    if (best >= 0) { const [s] = pool.splice(best, 1); out.heroOf.set(s.key, i); }
+  });
+  for (const s of list) out.set(s.key, out.heroOf.has(s.key) ? 'hero' : (logoOk ? 'logo' : null));
   return out;
 }
 
@@ -295,21 +299,23 @@ export async function planBrand({ brand, graph, items, style = 'mix', noLogo = f
     const g = items.find((i) => i.uid === s.uid)?.gfx?.[s.face];
     return !g || !g.img || (replaceAuto && isAutoBrand(g));
   });
-  const rules = assign(free, { style, heroCount: imgs.heroes.length, logoOk: !!imgs.logo && !noLogo || wantsLogo === 'name' });
-  const cache = new Map(), patches = new Map(); let count = 0, heroNo = 0;
-  const heroOf = new Map();
+  const rules = assign(free, { style, heroAspects: imgs.heroes.map((h) => h.w / h.h), logoOk: !!imgs.logo && !noLogo || wantsLogo === 'name' || !!(brand.primaryColor || brand.secondaryColor) });
+  const cache = new Map(), patches = new Map(); let count = 0;
   for (const s of free) {
     const rule = rules.get(s.key); if (!rule) continue;
     const aspect = s.w / s.h;
-    let hero = null, tag = rule;
-    if (rule === 'hero') { if (!heroOf.has(s.key)) heroOf.set(s.key, heroNo++ % imgs.heroes.length); tag = `hero${heroOf.get(s.key)}`; hero = imgs.heroes[heroOf.get(s.key)]; }
-    const ck = `${tag}:${Math.round(aspect * 20)}`;
-    if (!cache.has(ck)) {
-      const cv = RULES[rule]({ aspect, brand, logo: imgs.logo, useLogo: !noLogo, hero });
-      cache.set(ck, await registerImage({ name: rule === 'hero' ? 'Brand photo' : 'Brand card', kind: 'raster', canvas: cv }));
+    let gfx;
+    if (rule === 'hero') {
+      const hi = rules.heroOf.get(s.key), hero = imgs.heroes[hi], ck = `hero${hi}`;
+      if (!cache.has(ck)) cache.set(ck, await registerImage({ name: 'Brand photo', kind: 'raster', canvas: RULES.hero({ hero }) }));
+      // the whole image, as large as fits inside the surface (fit, not fill): nothing is cropped
+      const ia = hero.w / hero.h, bh = Math.min(s.w / ia, s.h);
+      gfx = { set: newId('brand'), img: cache.get(ck), cx: s.w / 2, oy: 0, scale: 1, bw: bh * ia, bh, fit: 'fit', rot: 0, deg: 0 };
+    } else {
+      const ck = `${rule}:${Math.round(aspect * 20)}`;
+      if (!cache.has(ck)) cache.set(ck, await registerImage({ name: 'Brand card', kind: 'raster', canvas: RULES[rule]({ aspect, brand, logo: imgs.logo, useLogo: !noLogo }) }));
+      gfx = { set: newId('brand'), img: cache.get(ck), cx: s.w / 2, oy: 0, scale: 1, bw: s.w, bh: s.h, fit: 'fill', rot: 0, deg: 0 };
     }
-    const img = cache.get(ck);
-    const gfx = { set: newId('brand'), img, cx: s.w / 2, oy: 0, scale: 1, bw: s.w, bh: s.h, fit: 'fill', rot: 0, deg: 0 };
     gfx.brand = { sig: sigOf(gfx), rule };
     if (!patches.has(s.uid)) patches.set(s.uid, {});
     patches.get(s.uid)[s.face] = gfx; count++;

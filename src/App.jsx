@@ -318,6 +318,7 @@ function AppMain() {
 
   // ── Brand your booth ──────────────────────────────────────
   const brand = useBrand({ engRef: viewportEngRef, sceneItems, setSceneItems, setAndPush });
+  const brandRef = useRef(brand); brandRef.current = brand;
 
   // ── Panel graphics ────────────────────────────────────────
   const gfxToast = useCallback((text) => { setGfxMsg({ text, id: Date.now() }); }, []);
@@ -449,6 +450,7 @@ function AppMain() {
       setTimeout(() => restoreItemStatesRef.current?.(items), 300);
     }
     setOnboardingDone(true);
+    if (preset?.items?.length) brandRef.current?.startAfterPreset();   // a preset is a complete booth: offer the brand right away
   }, [pushHistory]);
 
   // Restore socket and toggle states for a list of items
