@@ -2978,11 +2978,28 @@ export default function Viewport({ config, floorSize, sceneItems, onSceneItemsCh
       wake, dirty: dirtyShadows, quality,
       gfx: {
         graph: () => gfxGraph || (gfxGraph = buildGraph(itemGroup, itemsRef.current)),
+        freshGraph: () => (gfxGraph = buildGraph(itemGroup, itemsRef.current)),
         isPanel: (uid) => isGraphicPanel(itemGroup.children.find(x => x.userData.uid === uid)),
         faceFacingCamera: gfxFaceFacingCamera,
         focus: gfxFocus,
         refresh: gfxRefresh,
         subscribe: (fn) => { gfxSubs.add(fn); return () => gfxSubs.delete(fn); },
+      },
+      // "Brand your booth" reveal: every piece grows up from the floor, one after the other. Returns how long it takes (ms).
+      brand: {
+        rise: ({ stagger = 140, dur = 650 } = {}) => {
+          const now = performance.now();
+          const list = [...itemGroup.children].sort((a, b) => (a.position.x - b.position.x) || (a.position.z - b.position.z));
+          const total = list.length ? Math.min(stagger * (list.length - 1), 2600) : 0, step = list.length > 1 ? total / (list.length - 1) : 0;
+          list.forEach((container, i) => {
+            const k = spawnAnims.findIndex((a) => a.container === container); if (k >= 0) spawnAnims.splice(k, 1);
+            container.scale.set(1, 0.01, 1);
+            spawnAnims.push({ container, startTime: now + i * step, dur, rise: true });
+          });
+          wake(total + dur + 400);
+          return total + dur;
+        },
+        finishRise: () => { for (const a of spawnAnims.splice(0)) a.container.scale.set(1, 1, 1); wake(); },
       },
       internals: () => ({ THREE, scene, renderer, camera, controls, key }),   // for tests and diagnostics (reached only through ?test)
       // Renders one frame and returns the 4:3 viewfinder region as a PNG data URL.
@@ -3335,10 +3352,10 @@ export default function Viewport({ config, floorSize, sceneItems, onSceneItemsCh
 
       // Spawn animations
       for (let i=spawnAnims.length-1; i>=0; i--) {
-        const { container, startTime } = spawnAnims[i];
-        const t = Math.min((now-startTime)/ANIM_DURATION, 1);
-        const s = springEase(t);
-        container.scale.set(s,s,s);
+        const { container, startTime, dur, rise } = spawnAnims[i];
+        const t = Math.min((now-startTime)/(dur || ANIM_DURATION), 1);
+        const s = Math.max(0.01, springEase(t));
+        if (rise) container.scale.set(1,s,1); else container.scale.set(s,s,s);   // brand reveal: panels grow up from the floor
         if (t>=1) { container.scale.set(1,1,1); spawnAnims.splice(i,1); }
       }
 

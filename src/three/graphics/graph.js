@@ -42,7 +42,10 @@ export function buildGraph(itemGroup, items) {
 }
 
 // ── push the graph into the materials ────────────────────
-const reveals = new WeakMap();                      // material -> { t0 } while its "paint sweep" plays
+const reveals = new WeakMap();                      // material -> { t0, ms, up } while its "paint sweep" plays
+/** How the next images that land are revealed: the normal sweep along the strip, or (brand reveal) bottom to top, slower. */
+const revealStyle = { up: false, ms: 1150 };
+export const setRevealStyle = (style) => Object.assign(revealStyle, { up: false, ms: 1150 }, style || {});
 
 export function applyGraph(itemGroup, items, graph) {
   const g = graph || buildGraph(itemGroup, items), now = performance.now();
@@ -67,7 +70,7 @@ export function applyGraph(itemGroup, items, graph) {
         u.uHas.value = 1; u.uGfx.value = im.tex; u.uS0.value = set.s0.get(key); u.uStripW.value = set.stripW;
         u.uVOff.value = g.geo.get(key).vOff; const P = gfxPose(gx); u.uRot.value = (P.deg * Math.PI) / 180;
         u.uCenter.value.set(gx.cx, gx.oy + set.bot + set.h / 2); u.uSize.value.set(P.iw * gx.scale, P.ih * gx.scale);
-        if (prevTex !== im.tex) { u.uReveal.value = 0; reveals.set(mat, { t0: now }); }
+        if (prevTex !== im.tex) { u.uReveal.value = 0; u.uRevUp.value = revealStyle.up ? 1 : 0; reveals.set(mat, { t0: now, ms: revealStyle.ms, up: revealStyle.up }); }
       }
     }
     setGlowTint(c, tints);
@@ -92,14 +95,15 @@ export function tickGraphics(itemGroup, now) {
     const faces = c.userData.gfxFaces; if (!faces) continue;
     for (const F of Object.values(faces)) for (const mat of F.mats) {
       const r = reveals.get(mat), u = matU.get(mat); if (!r || !u) continue;
-      const t = Math.min(1, (now - r.t0) / 1150), eased = t < 0.5 ? 4 * t * t * t : 1 - Math.pow(-2 * t + 2, 3) / 2;
+      const t = Math.min(1, (now - r.t0) / (r.ms || 1150)), up = r.up ? 1 : 0, eased = t < 0.5 ? 4 * t * t * t : 1 - Math.pow(-2 * t + 2, 3) / 2;
+      u.uRevUp.value = up;
       if (r.out) {                                   // the sweep backwards, from wherever it was
         u.uReveal.value = r.from * (1 - eased);
         if (t >= 1) { u.uHas.value = 0; u.uGfx.value = blankTex; u.uReveal.value = 1; reveals.delete(mat); } else busy = true;
         continue;
       }
       u.uReveal.value = eased;
-      if (t >= 1) reveals.delete(mat); else busy = true;
+      if (t >= 1) { reveals.delete(mat); u.uRevUp.value = 0; } else busy = true;
     }
   }
   return busy;

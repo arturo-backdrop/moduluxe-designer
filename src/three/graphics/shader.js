@@ -20,7 +20,7 @@ uniform sampler2D uGfx;
 uniform float uHas, uOpacity, uReveal, uStripW, uS0, uHalfW, uMid;
 uniform vec2 uCenter, uSize;
 uniform vec3 uN, uAxis, uCenterP, uUp;
-uniform float uVOff, uRot, uGlow;
+uniform float uVOff, uRot, uGlow, uRevUp;
 uniform float uLitGain;
 uniform float uLed, uLedPitch, uLedDot, uLedGlow, uLedSeam;
 uniform vec2 uLedCab;`;
@@ -38,7 +38,7 @@ const FRAGMENT_BODY = `vec3 gfxCol = vec3(0.0); float gfxA = 0.0;
   float rc = cos(uRot), rs = sin(uRot);                                             // the image is turned clockwise by uRot: sample it turned back
   vec2 tUv = vec2(dm.x * rc - dm.y * rs, dm.x * rs + dm.y * rc) / uSize + 0.5;
   vec2 ins = step(vec2(0.0), tUv) * step(tUv, vec2(1.0));
-  float wv = sx / uStripW;
+  float wv = mix(sx / uStripW, tUv.y, uRevUp);                                   // the sweep runs along the strip, or (brand reveal) from the bottom of the image to the top
   float k = clamp((uReveal * 1.3 - wv) / 0.3, 0.0, 1.0);
   vec4 g = texture2D(uGfx, tUv);
   float a = g.a * ins.x * ins.y * onFace * k * uOpacity * uHas;
@@ -108,12 +108,12 @@ export function patchMaterial(mat, meshToCont) {
     uGfx: { value: blankTex }, uHas: { value: 0 }, uOpacity: { value: 1 }, uReveal: { value: 1 }, uStripW: { value: 1 },
     uCenter: { value: new THREE.Vector2() }, uSize: { value: new THREE.Vector2(1, 1) },
     uS0: { value: 0 }, uHalfW: { value: 0.5 }, uMid: { value: -1e9 },
-    uUp: { value: new THREE.Vector3(0, 1, 0) }, uVOff: { value: 0 }, uRot: { value: 0 }, uLitGain: { value: LIT_LOOK.gain }, uGlow: { value: mat.name === EMISSIVE_MAT ? LIT_GLOW : 0 }, uN: { value: new THREE.Vector3(0, 0, 1) }, uAxis: { value: new THREE.Vector3(1, 0, 0) }, uCenterP: { value: new THREE.Vector3() },
+    uUp: { value: new THREE.Vector3(0, 1, 0) }, uVOff: { value: 0 }, uRot: { value: 0 }, uRevUp: { value: 0 }, uLitGain: { value: LIT_LOOK.gain }, uGlow: { value: mat.name === EMISSIVE_MAT ? LIT_GLOW : 0 }, uN: { value: new THREE.Vector3(0, 0, 1) }, uAxis: { value: new THREE.Vector3(1, 0, 0) }, uCenterP: { value: new THREE.Vector3() },
     uMeshToCont: { value: meshToCont },
     uLed: { value: 0 }, uLedPitch: { value: LED_LOOK.pitch }, uLedDot: { value: LED_LOOK.dot }, uLedGlow: { value: LED_LOOK.glow }, uLedSeam: { value: LED_LOOK.seam }, uLedCab: { value: new THREE.Vector2(LED_LOOK.cabW, LED_LOOK.cabH) },
   };
   matU.set(mat, u);
-  mat.customProgramCacheKey = () => 'moduluxe-panel-gfx17-led';
+  mat.customProgramCacheKey = () => 'moduluxe-panel-gfx18-led';
   mat.onBeforeCompile = (sh) => {
     Object.assign(sh.uniforms, u);
     sh.vertexShader = sh.vertexShader

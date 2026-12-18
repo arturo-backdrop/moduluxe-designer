@@ -1,0 +1,40 @@
+# Brand your booth
+
+A button in the bottom toolbar ("Brand your booth", right after "Clear graphics") dresses the empty surfaces of a finished booth with a customer's brand.
+Code: `src/brand/` (templates, planning, state) and `src/components/BrandFlow.jsx` (screens). The result is ordinary panel graphics (`item.gfx`), so undo, autosave and saved designs work as usual.
+
+## Flow
+
+1. Click **Brand your booth** (needs at least one item in the design).
+2. "Is your design finished?" → *Brand it now* / *I'll finish my design first* (asked once; afterwards only a quiet "New panels added. Dress them?" nudge after a brand was applied).
+3. Paste the brand JSON (or "Fill in a sample").
+4. Loading screen → panels rise one by one from the floor → graphics sweep on bottom to top, all surfaces at once (~2.2 s). The camera is locked while it plays. **Skip** jumps to the end; afterwards **Replay**, **Start over** and **Keep it**.
+5. Later, inside the Graphic panel ("Brand" section): style chips (Mix / Logo on color / Photos), *No logo*, *Re-apply brand*, *Remove brand*, *Change brand*.
+
+## Input (for now: pasted JSON, no website, no proxy, no AI)
+
+```json
+{ "logo": "url_to_logo", "primaryColor": "#HEX", "secondaryColor": "#HEX", "companyName": "name", "tagLine": "tagline", "heroImages": ["url_1", "url_2"] }
+```
+
+Invalid JSON shows a notice; missing or invalid fields are reported and whatever is present is used. All fields are stored (in `localStorage`, key `moduluxe-brand:v1`); only the two rules below use them today.
+Image addresses must allow other websites to load them (CORS). If one does not, the notice says which image failed and the rest still applies. `data:` URLs always work, and the sample uses generated images.
+
+## Template rules (`src/brand/brand.js`, `RULES`)
+
+| Rule | What it draws |
+| --- | --- |
+| `logo` | Solid `primaryColor` background with the logo centred at `LOGO_SCALE` (0.6) of the surface; the logo is fitted inside that box. With *No logo* (or no logo given) the company name is drawn instead. |
+| `hero` | A hero image expanded to the largest size that keeps its aspect ratio and covers the surface, cropped to fit (centred). |
+
+`assign()` decides which rule each surface gets: heroes go on large wall panels (at least 0.8 m × 1.2 m, fronts first, spread evenly), the logo rule on the rest; with fewer heroes than surfaces the others get the logo rule; with no hero (or no logo) the other rule is used everywhere. Surfaces narrower than 0.3 m (poles) and LED models are skipped. If the booth has no header, counter, etc., nothing is applied there.
+More rules (per surface type, multi-panel graphics) plug into `RULES` and `assign()`; none are built yet.
+
+## What is never touched
+
+Generated graphics carry `gfx[face].brand = { sig, rule }`. *Re-apply* fills empty surfaces and refreshes graphics Brand made itself and nobody edited (the signature still matches). A graphic the user uploaded, moved, scaled, rotated or added panels to is never changed or removed.
+
+## Engine hooks
+
+- `graph.js`: `setRevealStyle({ up, ms })` makes the next images that land sweep bottom to top over `ms`; the shader has a `uRevUp` uniform.
+- `Viewport.jsx`: `eng.brand.rise()` / `finishRise()` (panels grow from the floor one by one), `eng.gfx.freshGraph()`.

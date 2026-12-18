@@ -36,7 +36,7 @@ const DRAW_TOOLS = [
   },
 ];
 
-export default function Toolbar({ mode, activeTool, onToolChange, units, onUnitsChange, onModeChange, onScreenshot, onClearGraphics }) {
+export default function Toolbar({ mode, activeTool, onToolChange, units, onUnitsChange, onModeChange, onScreenshot, onClearGraphics, onBrand }) {
   const activeDrawTool = DRAW_TOOLS.find(t => t.id === activeTool);
 
   return (
@@ -164,6 +164,22 @@ export default function Toolbar({ mode, activeTool, onToolChange, units, onUnits
                 </svg>
               </span>
               <span className={styles.toolLabel}>Clear graphics</span>
+            </button>
+          </>
+        )}
+
+        {/* Brand your booth — dresses the empty surfaces with the customer's brand */}
+        {onBrand && (
+          <>
+            <div className={styles.divider} />
+            <button className={styles.toolBtn} title="Dress your booth with your logo, colors and photos" aria-label="Brand your booth" onClick={onBrand}>
+              <span className={styles.toolIcon}>
+                <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
+                  <path d="M12 3l1.9 5.1L19 10l-5.1 1.9L12 17l-1.9-5.1L5 10l5.1-1.9z"/>
+                  <path d="M19 15l.7 1.8L21.5 17.5l-1.8.7L19 20l-.7-1.8-1.8-.7 1.8-.7z"/>
+                </svg>
+              </span>
+              <span className={styles.toolLabel}>Brand your booth</span>
             </button>
           </>
         )}

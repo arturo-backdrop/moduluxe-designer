@@ -1,5 +1,6 @@
 import React, { useState, useEffect, useRef, useCallback } from 'react';
 import styles from './GraphicEditor.module.css';
+import { STYLES } from '../brand/brand.js';
 import {
   ingestFile, ingestPdfPage, registerImage, getImage, onImagesChanged,
   opEnsureSet, opAssignImage, opUpdate, opRefit, opRotate, opRotateTo, opClearImage, gfxPose, ensureImages, isLibImage, usedImageIds, faceKey, splitKey, GfxError, ALL_FACES, FACE_LABEL, baseFace,
@@ -56,7 +57,7 @@ function Thumb({ im, w, h }) {
   return <canvas ref={ref} width={w} height={h} />;
 }
 
-export default function GraphicEditor({ engRef, items, edit, msg, onSelectKey, onRemovePanel, onChange, onCommit, onApply, onDone, library = [], onUploaded }) {
+export default function GraphicEditor({ engRef, items, edit, msg, onSelectKey, onRemovePanel, onChange, onCommit, onApply, onDone, library = [], onUploaded, brand }) {
   const gfx = engRef.current.gfx;
   const [graph, setGraph] = useState(() => gfx.graph());
   const [, bump] = useState(0);
@@ -384,6 +385,29 @@ export default function GraphicEditor({ engRef, items, edit, msg, onSelectKey, o
 
           {busy && <div className={styles.busy} aria-live="polite"><div className={styles.bar}><i /></div><span>{busy}</span></div>}
         </div>
+
+        {brand && brand.brand && (
+          <div className={styles.sec}>
+            <h2 className={styles.h2}>Brand</h2>
+            <div className={styles.card}>
+              <p className={styles.brandCap}>{brand.brand.companyName ? `${brand.brand.companyName}. ` : ''}Re-apply only fills empty panels; graphics you made or changed stay as they are.</p>
+              <div className={styles.seg} role="group" aria-label="Brand style">
+                {STYLES.map((st) => (
+                  <button key={st.id} type="button" aria-pressed={brand.style === st.id} title={st.hint} disabled={brand.busy} onClick={() => brand.style !== st.id && brand.setStyle(st.id)}>{st.label}</button>
+                ))}
+              </div>
+              <label className={styles.brandCheck}>
+                <input type="checkbox" checked={brand.noLogo} disabled={brand.busy} onChange={(e) => brand.setNoLogo(e.target.checked)} />
+                <span>No logo (show the company name instead)</span>
+              </label>
+              <div className={styles.brandBtns}>
+                <button type="button" className={styles.replace} disabled={brand.busy} onClick={() => brand.reapply()}>Re-apply brand</button>
+                <button type="button" className={styles.link} onClick={brand.removeBrand}>Remove brand</button>
+                <button type="button" className={styles.link} onClick={() => { onDone(); brand.openPaste(); }}>Change brand</button>
+              </div>
+            </div>
+          </div>
+        )}
       </div>
     </section>
   );

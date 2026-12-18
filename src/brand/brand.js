@@ -1,0 +1,228 @@
+// ─────────────────────────────────────────────────────────────
+// "Brand your booth": dress the empty surfaces of a finished booth with a customer's brand.
+//
+// For now the brand comes from pasted JSON (no website scraping, no proxy, no AI):
+//   { "logo": "url", "primaryColor": "#HEX", "secondaryColor": "#HEX", "companyName": "name", "tagLine": "tagline", "heroImages": ["url", …] }
+//
+// Pipeline: parseBrand (text → brand) → planBrand (scene graph + brand → canvases → gfx per face) → applyPatches (items in → items out).
+// The canvases go through the normal graphics pipeline (store.registerImage), so undo, autosave and saving a design just work.
+//
+// Templates are small pluggable rules in RULES. Two exist today:
+//   logo   solid primaryColor background with the logo centred at LOGO_SCALE of the surface
+//   hero   a hero image expanded to cover the surface (fixed aspect ratio) and cropped to fit
+// Later rules (per surface type, multi-panel graphics…) are added to RULES and to `assign`, nothing else changes.
+// ─────────────────────────────────────────────────────────────
+import { registerImage } from '../three/graphics/store.js';
+import { layout } from '../three/graphics/layout.js';
+import { splitKey, newId, baseFace } from '../three/graphics/common.js';
+
+/** Logo size on a logo card, as a fraction of the surface (the logo is fitted inside a box this big). Tweak freely. */
+export const LOGO_SCALE = 0.6;
+/** Surfaces narrower than this (metres) are not dressed (corner poles, edges). */
+export const MIN_SURFACE_W = 0.3;
+/** A surface at least this big counts as a "large wall panel" and is the first to receive a hero image. */
+export const LARGE_W = 0.8, LARGE_H = 1.2;
+/** Longest side of a rendered card, in pixels. */
+export const MAX_CARD_PX = 1536;
+export const STYLES = [
+  { id: 'mix', label: 'Mix', hint: 'Photos on the big panels, logo on the rest' },
+  { id: 'logo', label: 'Logo on color', hint: 'Your color with your logo everywhere' },
+  { id: 'photos', label: 'Photos', hint: 'Hero photos on every large panel' },
+];
+export const SAMPLE_JSON = JSON.stringify({
+  logo: 'sample:logo', primaryColor: '#0B3C5D', secondaryColor: '#F2A900', companyName: 'Northwind Labs', tagLine: 'Better booths, faster',
+  heroImages: ['sample:hero1', 'sample:hero2'],
+}, null, 2);
+
+// ── parsing ──────────────────────────────────────────────
+const HEX = /^#?([0-9a-f]{3}|[0-9a-f]{6})$/i;
+const normHex = (v) => { const m = typeof v === 'string' && HEX.exec(v.trim()); if (!m) return null; let h = m[1]; if (h.length === 3) h = h.split('').map((c) => c + c).join(''); return `#${h.toLowerCase()}`; };
+const text = (v) => (typeof v === 'string' && v.trim() ? v.trim() : null);
+
+/**
+ * Pasted text → { brand, notices, error }. Never throws: whatever is usable is kept, the rest becomes a notice.
+ * `error` is set only when nothing usable is left (not JSON at all, or no logo, color or image).
+ */
+export function parseBrand(raw) {
+  const notices = [];
+  let obj = null, src = String(raw || '').trim();
+  if (!src) return { brand: null, notices, error: 'Paste your brand JSON first.' };
+  try { obj = JSON.parse(src); } catch (e) {
+    const a = src.indexOf('{'), b = src.lastIndexOf('}');                  // people paste with a sentence around it
+    if (a >= 0 && b > a) { try { obj = JSON.parse(src.slice(a, b + 1)); } catch (e2) { /* below */ } }
+  }
+  if (!obj || typeof obj !== 'object' || Array.isArray(obj)) return { brand: null, notices, error: 'That does not look like JSON. It should start with { and look like the example.' };
+  const brand = { logo: text(obj.logo), primaryColor: normHex(obj.primaryColor), secondaryColor: normHex(obj.secondaryColor), companyName: text(obj.companyName), tagLine: text(obj.tagLine), heroImages: [] };
+  if (obj.logo != null && !brand.logo) notices.push('"logo" should be an image address.');
+  if (obj.primaryColor != null && !brand.primaryColor) notices.push('"primaryColor" is not a valid color (use something like #0B3C5D).');
+  if (obj.secondaryColor != null && !brand.secondaryColor) notices.push('"secondaryColor" is not a valid color (use something like #F2A900).');
+  if (obj.heroImages != null && !Array.isArray(obj.heroImages)) notices.push('"heroImages" should be a list of image addresses.');
+  if (Array.isArray(obj.heroImages)) {
+    brand.heroImages = obj.heroImages.map(text).filter(Boolean);
+    if (brand.heroImages.length !== obj.heroImages.length) notices.push('Some entries in "heroImages" were empty and were skipped.');
+  }
+  const missing = ['logo', 'primaryColor', 'secondaryColor', 'companyName', 'tagLine'].filter((k) => !brand[k]);
+  if (!brand.heroImages.length) missing.push('heroImages');
+  if (missing.length) notices.push(`Missing: ${missing.join(', ')}. We will use what is there.`);
+  if (!brand.logo && !brand.heroImages.length && !brand.primaryColor) return { brand: null, notices, error: 'We need at least a logo, a primary color or one hero image to work with.' };
+  return { brand, notices, error: null };
+}
+
+// ── images ───────────────────────────────────────────────
+// Built-in sample (so the flow can be tried without hosting anything): generated, no network.
+function sampleSvg(kind, brand) {
+  const p = brand.primaryColor || '#0B3C5D', s = brand.secondaryColor || '#F2A900';
+  const svg = {
+    logo: `<svg xmlns="http://www.w3.org/2000/svg" width="800" height="240" viewBox="0 0 800 240"><circle cx="120" cy="120" r="84" fill="${s}"/><path d="M78 150l42-72 42 72z" fill="#fff"/><text x="230" y="140" font-family="Arial,sans-serif" font-weight="700" font-size="64" fill="#fff">NORTHWIND</text></svg>`,
+    hero1: `<svg xmlns="http://www.w3.org/2000/svg" width="1600" height="1000"><defs><linearGradient id="g" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="${p}"/><stop offset="1" stop-color="${s}"/></linearGradient></defs><rect width="1600" height="1000" fill="url(#g)"/><circle cx="1150" cy="330" r="260" fill="#fff" fill-opacity=".18"/><circle cx="500" cy="720" r="340" fill="#fff" fill-opacity=".12"/></svg>`,
+    hero2: `<svg xmlns="http://www.w3.org/2000/svg" width="1600" height="1000"><defs><linearGradient id="g" x1="1" y1="0" x2="0" y2="1"><stop offset="0" stop-color="${s}"/><stop offset="1" stop-color="${p}"/></linearGradient></defs><rect width="1600" height="1000" fill="url(#g)"/><path d="M0 760 L520 420 L900 640 L1300 300 L1600 520 V1000 H0z" fill="#fff" fill-opacity=".2"/></svg>`,
+  }[kind];
+  return `data:image/svg+xml;charset=utf-8,${encodeURIComponent(svg)}`;
+}
+/** Load an image. Resolves { img, w, h } or null (CORS, 404…); `fails` collects a readable reason. */
+function loadImage(url, label, brand, fails) {
+  const src = url.startsWith('sample:') ? sampleSvg(url.slice(7), brand) : url;
+  return new Promise((resolve) => {
+    const img = new Image();
+    if (!/^(data|blob):/.test(src)) img.crossOrigin = 'anonymous';           // without it the canvas would be tainted and the texture unusable
+    const timer = setTimeout(() => { fails.push(`${label} took too long to load.`); resolve(null); }, 15000);
+    img.onload = () => { clearTimeout(timer); resolve(img.naturalWidth ? { img, w: img.naturalWidth || 600, h: img.naturalHeight || 240 } : (fails.push(`${label} has no size (is it an SVG without width and height?).`), null)); };
+    img.onerror = () => { clearTimeout(timer); fails.push(`${label} could not be loaded. The address may be wrong, or its server does not allow other websites to use it. Try a direct link to the image file.`); resolve(null); };
+    img.src = src;
+  });
+}
+export async function loadBrandImages(brand) {
+  const fails = [];
+  const logo = brand.logo ? await loadImage(brand.logo, 'The logo', brand, fails) : null;
+  const heroes = (await Promise.all(brand.heroImages.map((u, i) => loadImage(u, `Hero image ${i + 1}`, brand, fails)))).filter(Boolean);
+  return { logo, heroes, fails };
+}
+
+// ── template rules ───────────────────────────────────────
+const cardSize = (aspect) => (aspect >= 1 ? { cw: MAX_CARD_PX, ch: Math.max(64, Math.round(MAX_CARD_PX / aspect)) } : { cw: Math.max(64, Math.round(MAX_CARD_PX * aspect)), ch: MAX_CARD_PX });
+const makeCanvas = (aspect) => { const { cw, ch } = cardSize(aspect), c = document.createElement('canvas'); c.width = cw; c.height = ch; return c; };
+const isDark = (hex) => { const n = parseInt(hex.slice(1), 16), r = n >> 16, g = (n >> 8) & 255, b = n & 255; return 0.299 * r + 0.587 * g + 0.114 * b < 150; };
+
+export const RULES = {
+  /** Solid fill (primaryColor) with the logo centred at LOGO_SCALE. Without a logo (or with "No logo") the company name stands in. */
+  logo({ aspect, brand, logo, useLogo }) {
+    const cv = makeCanvas(aspect), x = cv.getContext('2d'), W = cv.width, H = cv.height;
+    const bg = brand.primaryColor || brand.secondaryColor || '#ffffff';
+    x.fillStyle = bg; x.fillRect(0, 0, W, H);
+    if (logo && useLogo) {
+      const s = Math.min((W * LOGO_SCALE) / logo.w, (H * LOGO_SCALE) / logo.h), w = logo.w * s, h = logo.h * s;
+      x.imageSmoothingQuality = 'high'; x.drawImage(logo.img, (W - w) / 2, (H - h) / 2, w, h);
+    } else if (brand.companyName) {
+      x.fillStyle = isDark(bg) ? '#ffffff' : '#111111'; x.textAlign = 'center'; x.textBaseline = 'middle';
+      let size = Math.min(H, W) * 0.14; x.font = `700 ${size}px Figtree, Arial, sans-serif`;
+      const wide = W * LOGO_SCALE; if (x.measureText(brand.companyName).width > wide) { size *= wide / x.measureText(brand.companyName).width; x.font = `700 ${size}px Figtree, Arial, sans-serif`; }
+      x.fillText(brand.companyName, W / 2, H / 2);
+    }
+    return cv;
+  },
+  /** The hero image expanded to the largest size that keeps its aspect ratio and covers the surface, cropped to fit (centred). */
+  hero({ aspect, hero }) {
+    const cv = makeCanvas(aspect), x = cv.getContext('2d'), W = cv.width, H = cv.height;
+    const s = Math.max(W / hero.w, H / hero.h), w = hero.w * s, h = hero.h * s;
+    x.imageSmoothingQuality = 'high'; x.drawImage(hero.img, (W - w) / 2, (H - h) / 2, w, h);
+    return cv;
+  },
+};
+
+// ── which surface gets which rule ────────────────────────
+const sigOf = (g) => [g.img, g.cx, g.oy, g.scale, g.bw, g.bh, g.fit, g.deg, g.rot].join('|');
+/** Is this a graphic Brand made and nobody touched since? */
+export const isAutoBrand = (g) => !!(g && g.brand && g.img && g.brand.sig === sigOf(g));
+/** Did Brand make it, and has someone edited it since? */
+export const isEditedBrand = (g) => !!(g && g.brand && g.img && g.brand.sig !== sigOf(g));
+export const hasBrandGfx = (items) => items.some((i) => Object.values(i.gfx || {}).some((g) => g && g.brand));
+
+/** Surfaces of the booth that could be dressed, with their size: [{ key, uid, face, w, h, L }]. */
+export function surfaces(graph) {
+  const out = [];
+  for (const [key, geo] of graph.geo) {
+    const { uid, face } = splitKey(key), it = graph.itemByUid.get(uid);
+    if (!it || geo.w < MIN_SURFACE_W || geo.hasFabric === false || /led/i.test(it.modelId || '')) continue;
+    const L = layout([key], graph.geo);
+    if (L.h < 0.2) continue;
+    out.push({ key, uid, face, w: L.stripW, h: L.h, L, pos: [geo.L.x + geo.R.x, geo.L.z + geo.R.z] });
+  }
+  return out.sort((a, b) => (a.pos[0] - b.pos[0]) || (a.pos[1] - b.pos[1]) || (a.key < b.key ? -1 : 1));
+}
+const isLarge = (s) => s.w >= LARGE_W && s.h >= LARGE_H;
+
+/** Decide a rule for every surface (key -> 'hero' | 'logo' | null). Pluggable: add rules here (per surface type, multi-panel…). */
+export function assign(list, { style, heroCount, logoOk }) {
+  const out = new Map();
+  if (!heroCount && !logoOk) return out;
+  const large = list.filter(isLarge), hero = new Set();
+  if (heroCount) {
+    if (!logoOk) list.forEach((s) => hero.add(s.key));                           // no logo to use: the photos are all we have
+    else if (style === 'photos') large.forEach((s) => hero.add(s.key));
+    else if (style === 'mix' && large.length) {                                  // photos spread evenly over the large panels, logo cards between them
+      const fronts = large.filter((s) => baseFace(s.face) === 'front'), pool = fronts.length ? fronts : large;   // the fronts are what people see first
+      const picks = Math.min(heroCount, pool.length);
+      for (let j = 0; j < picks; j++) hero.add(pool[Math.floor((j * pool.length) / picks)].key);
+    }
+  }
+  for (const s of list) out.set(s.key, hero.has(s.key) ? 'hero' : (logoOk ? 'logo' : null));
+  return out;
+}
+
+/**
+ * Render the cards and build the gfx for every surface that may be dressed.
+ * Never touches a surface the user already set up: only empty ones, plus (with `replaceAuto`) ones Brand made itself and nobody edited.
+ * @returns { patches: Map(uid -> { face: gfx }), count, notices }
+ */
+export async function planBrand({ brand, graph, items, style = 'mix', noLogo = false, replaceAuto = true, images }) {
+  const notices = [];
+  const imgs = images || await loadBrandImages(brand);
+  notices.push(...imgs.fails);
+  const wantsLogo = noLogo ? 'name' : (imgs.logo ? 'logo' : (brand.companyName && !brand.logo ? 'name' : null));
+  const free = surfaces(graph).filter((s) => {
+    const g = items.find((i) => i.uid === s.uid)?.gfx?.[s.face];
+    return !g || !g.img || (replaceAuto && isAutoBrand(g));
+  });
+  const rules = assign(free, { style, heroCount: imgs.heroes.length, logoOk: !!imgs.logo && !noLogo || wantsLogo === 'name' });
+  const cache = new Map(), patches = new Map(); let count = 0, heroNo = 0;
+  const heroOf = new Map();
+  for (const s of free) {
+    const rule = rules.get(s.key); if (!rule) continue;
+    const aspect = s.w / s.h;
+    let hero = null, tag = rule;
+    if (rule === 'hero') { if (!heroOf.has(s.key)) heroOf.set(s.key, heroNo++ % imgs.heroes.length); tag = `hero${heroOf.get(s.key)}`; hero = imgs.heroes[heroOf.get(s.key)]; }
+    const ck = `${tag}:${Math.round(aspect * 20)}`;
+    if (!cache.has(ck)) {
+      const cv = RULES[rule]({ aspect, brand, logo: imgs.logo, useLogo: !noLogo, hero });
+      cache.set(ck, await registerImage({ name: rule === 'hero' ? 'Brand photo' : 'Brand card', kind: 'raster', canvas: cv }));
+    }
+    const img = cache.get(ck);
+    const gfx = { set: newId('brand'), img, cx: s.w / 2, oy: 0, scale: 1, bw: s.w, bh: s.h, fit: 'fill', rot: 0, deg: 0 };
+    gfx.brand = { sig: sigOf(gfx), rule };
+    if (!patches.has(s.uid)) patches.set(s.uid, {});
+    patches.get(s.uid)[s.face] = gfx; count++;
+  }
+  if (!count) notices.push(imgs.fails.length ? 'Nothing could be applied because the images did not load.' : 'There was nothing to dress: every surface already has your own graphic, or the booth has no surfaces that can carry one.');
+  return { patches, count, notices };
+}
+
+/** Items in → items out, with the planned graphics on their faces. */
+export function applyPatches(items, patches) {
+  return items.map((i) => (patches.has(i.uid) ? { ...i, gfx: { ...(i.gfx || {}), ...patches.get(i.uid) } } : i));
+}
+/** Take away what Brand made and nobody edited (an edited one stays, now as the user's own). */
+export function stripBrand(items) {
+  return items.map((i) => {
+    if (!i.gfx || !Object.values(i.gfx).some((g) => g && g.brand)) return i;
+    const gfx = {};
+    for (const [f, g] of Object.entries(i.gfx)) {
+      if (g && g.brand) { if (isAutoBrand(g)) continue; const { brand: _b, ...rest } = g; gfx[f] = rest; } else gfx[f] = g;
+    }
+    return { ...i, gfx: Object.keys(gfx).length ? gfx : undefined };
+  });
+}
+
+// ── remembering the brand between visits ─────────────────
+const KEY = 'moduluxe-brand:v1';
+export const loadStoredBrand = () => { try { return JSON.parse(localStorage.getItem(KEY)) || null; } catch (e) { return null; } };
+export const saveStoredBrand = (state) => { try { state ? localStorage.setItem(KEY, JSON.stringify(state)) : localStorage.removeItem(KEY); } catch (e) { /* storage full: the brand just is not remembered */ } };

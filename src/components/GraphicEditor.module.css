@@ -116,3 +116,9 @@
 .reuseItem canvas { display: block; width: 100%; height: 100%; }
 .reuseItem:hover { border-color: #b48b31; }
 .reuseItem[aria-pressed="true"] { border: 2px solid #b48b31; box-shadow: 0 0 0 2px #f6edd5; cursor: default; }
+
+/* Brand section (see src/brand) */
+.brandCheck { display: flex; align-items: center; gap: 0.5rem; font-size: 0.8125rem; color: #1a1a1a; cursor: pointer; }
+.brandCheck input { accent-color: #b48b31; }
+.brandBtns { display: flex; align-items: center; gap: 0.5rem; flex-wrap: wrap; }
+.brandCap { margin: 0; font-size: 0.75rem; color: #6b6759; }

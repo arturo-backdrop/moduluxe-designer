@@ -1,5 +1,7 @@
 import React, { useState, useCallback, useEffect, useRef } from 'react';
 import GraphicEditor from './components/GraphicEditor.jsx';
+import BrandFlow from './components/BrandFlow.jsx';
+import useBrand from './brand/useBrand.js';
 import { opEnsureSet, opEnsureRowSet, opCleanup, opRemove, opAdd, faceKey, clearSavedImages } from './three/graphics/index.js';
 import * as gfxApi from './three/graphics/index.js';
 import { CONFIG } from './config.js';
@@ -312,6 +314,9 @@ function AppMain() {
       return next;
     });
   }, [pushHistory]);
+
+  // ── Brand your booth ──────────────────────────────────────
+  const brand = useBrand({ engRef: viewportEngRef, sceneItems, setSceneItems, setAndPush });
 
   // ── Panel graphics ────────────────────────────────────────
   const gfxToast = useCallback((text) => { setGfxMsg({ text, id: Date.now() }); }, []);
@@ -671,6 +676,7 @@ function AppMain() {
             onUnitsChange={setUnits}
             onModeChange={(m) => { setMode(m); }}
             onClearGraphics={sceneItems.some(i => i.gfx && Object.keys(i.gfx).length) ? clearAllGraphics : null}
+            onBrand={brand.start}
             onScreenshot={() => { viewportEngRef.current?.clearSelection?.(); setRadialMenu(null); setCaptureMode('screenshot'); }}
           />
           )}
@@ -715,6 +721,7 @@ function AppMain() {
                 onDone={closeGraphic}
                 library={gfxLibrary}
                 onUploaded={(id) => setGfxLibrary((l) => [id, ...l.filter((x) => x !== id)])}
+                brand={brand.brand ? brand : null}
               />
             </div>
           ) : (
@@ -1201,6 +1208,8 @@ function AppMain() {
           </div>
         </div>
       )}
+
+      <BrandFlow b={brand} />
 
       {/* Hover tooltip */}
       {hoverTooltip && !captureMode && !gfxEdit && (
