@@ -15,6 +15,7 @@
 import { registerImage } from '../three/graphics/store.js';
 import { layout } from '../three/graphics/layout.js';
 import { splitKey, newId, baseFace } from '../three/graphics/common.js';
+import { classify } from './roles.js';
 
 /** Logo size on a logo card, as a fraction of the surface (the logo is fitted inside a box this big). Tweak freely. */
 export const LOGO_SCALE = 0.6;
@@ -251,7 +252,7 @@ export const isAutoBrand = (g) => !!(g && g.brand && g.img && g.brand.sig === si
 export const isEditedBrand = (g) => !!(g && g.brand && g.img && g.brand.sig !== sigOf(g));
 export const hasBrandGfx = (items) => items.some((i) => Object.values(i.gfx || {}).some((g) => g && g.brand));
 
-/** Surfaces of the booth that could be dressed, with their size: [{ key, uid, face, w, h, L }]. */
+/** Surfaces of the booth that could be dressed, with their size and role: [{ key, uid, face, w, h, L, role, stack }] (see roles.js; templates do not use the role yet). */
 export function surfaces(graph) {
   const out = [];
   for (const [key, geo] of graph.geo) {
@@ -261,6 +262,8 @@ export function surfaces(graph) {
     if (L.h < 0.2) continue;
     out.push({ key, uid, face, w: L.stripW, h: L.h, L, pos: [geo.L.x + geo.R.x, geo.L.z + geo.R.z] });
   }
+  const roles = classify(out, graph);
+  for (const s of out) Object.assign(s, roles.get(s.key));
   return out.sort((a, b) => (a.pos[0] - b.pos[0]) || (a.pos[1] - b.pos[1]) || (a.key < b.key ? -1 : 1));
 }
 const isLarge = (s) => s.w >= LARGE_W && s.h >= LARGE_H;
