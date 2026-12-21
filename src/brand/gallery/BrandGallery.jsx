@@ -3,7 +3,7 @@
 //   "Templates"  every recipe on every sample brand, side by side
 // Add your own brand with the JSON box (the same JSON the Brand flow takes). Nothing here touches the real app.
 import React, { useEffect, useMemo, useRef, useState } from 'react';
-import { SAMPLES, buildSample } from './samples.js';
+import { SAMPLES, buildSample, REAL_BACKDROP_JSON } from './samples.js';
 import { renderDesign, renderRecipe, RECIPES, TUNE } from '../templates/index.js';
 import { parseBrand, loadBrandImages } from '../brand.js';
 import fixtures from './fixtures.json';
@@ -86,7 +86,17 @@ export default function BrandGallery() {
   const qp = new URLSearchParams(location.search);
   const [tab, setTab] = useState(qp.get('tab') || 'booth'), [preset, setPreset] = useState('The Peak'), [style, setStyle] = useState('mix'), [salt, setSalt] = useState('');
   const [kind, setKind] = useState(qp.get('kind') || 'wall'), [json, setJson] = useState(''), [msg, setMsg] = useState('');
-  useEffect(() => { let dead = false; (async () => { const out = []; for (const s of SAMPLES) out.push({ ...s, data: await buildSample(s) }); if (!dead) setSamples(out); })(); return () => { dead = true; }; }, []);
+  useEffect(() => { let dead = false; (async () => { const out = []; for (const s of SAMPLES) out.push({ ...s, data: await buildSample(s) }); 
+    // the real Backdrop JSON goes first; whatever fails to load (expired signed link, CORS) is replaced by the stand-in so the sample never comes up empty
+    try {
+      const p = parseBrand(REAL_BACKDROP_JSON), imgs = await loadBrandImages(p.brand), stand = out.find((s) => s.id === 'backdrop').data.assets;
+      const fb = [];
+      if (!imgs.logo) fb.push('logo');
+      if (!imgs.heroes.length) fb.push('heroes');
+      out.unshift({ id: 'backdrop-real', label: 'Backdrop (real JSON)', tests: `Arturo's real brand JSON, no tagline (name as headline), ${imgs.heroes.length} of ${p.brand.heroImages.length} heroes loaded${fb.length ? `; using stand-in ${fb.join(' and ')} because the links did not load (they are signed and expire, or the proxy is unreachable)` : ''}`,
+        data: { brand: p.brand, assets: { logo: imgs.logo || stand.logo, heroes: imgs.heroes.length ? imgs.heroes : stand.heroes } } });
+    } catch (e) { console.warn('[gallery] real Backdrop sample failed', e); }
+    if (!dead) setSamples(out); })(); return () => { dead = true; }; }, []);
   const addCustom = async () => {
     const p = parseBrand(json); if (p.error) { setMsg(p.error); return; }
     setMsg('Loading images…'); const imgs = await loadBrandImages(p.brand);

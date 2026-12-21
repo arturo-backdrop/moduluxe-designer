@@ -70,3 +70,23 @@ export async function buildSample(s) {
   const heroes = s.heroSpec.map(([k, cols]) => drawHero(k, cols, s.id));
   return { brand: { logo: 'sample', heroImages: heroes.map((_, i) => `sample:${i}`), ...s.brand }, assets: { logo, heroes } };
 }
+
+/**
+ * The real Backdrop brand JSON (from Arturo, 2026-12-21). The image links go through the brand proxy and are signed with an expiry:
+ * when one stops loading, the gallery keeps the sample and falls back to the stand-in logo / heroes for what failed (and says so).
+ */
+export const REAL_BACKDROP_JSON = `{
+  "logo": "https://brand-poc-test.arturo-m.workers.dev/img?v=3&exp=1798481065&sig=156f6c9086aa5c0ea58759dba6733dee&u=https%3A%2F%2Fbackdrop.com%2Fcdn%2Fshop%2Ffiles%2Fbackdrop-logo-on-white-2.png%3Fv%3D1775001981",
+  "primaryColor": "#b28b33",
+  "secondaryColor": "#ffffff",
+  "companyName": "Backdrop",
+  "tagLine": null,
+  "heroImages": [
+    "https://brand-poc-test.arturo-m.workers.dev/img?v=3&exp=1798481065&sig=3c5a3cfd2ef26ff745f7c7b16b6cf21d&u=https%3A%2F%2Fbackdrop.com%2Fcdn%2Fshop%2Ffiles%2Ftop-backdrops-homepage.png%3Fv%3D1769802590",
+    "https://brand-poc-test.arturo-m.workers.dev/img?v=3&exp=1798481065&sig=02d2de98f94f1a770bd97971692a5575&u=https%3A%2F%2Fbackdrop.com%2Fcdn%2Fshop%2Ffiles%2Fprivate-events.png%3Fv%3D1770140995",
+    "https://brand-poc-test.arturo-m.workers.dev/img?v=3&exp=1798481065&sig=686596920a250bdd1154a41958fc47f3&u=https%3A%2F%2Fbackdrop.com%2Fcdn%2Fshop%2Ffiles%2Fcustom-rentals-homepage.png%3Fv%3D1769802591",
+    "https://brand-poc-test.arturo-m.workers.dev/img?v=3&exp=1798481065&sig=843fe4421c4d30ab9aa86515ba424088&u=https%3A%2F%2Fbackdrop.com%2Fcdn%2Fshop%2Ffiles%2Fbrand-activations_6f4766f1-d093-4467-8afb-b27e4e167ef4.png%3Fv%3D1769802590",
+    "https://brand-poc-test.arturo-m.workers.dev/img?v=3&exp=1798481065&sig=e6d750f7824771665514526dd14239ab&u=https%3A%2F%2Fbackdrop.com%2Fcdn%2Fshop%2Ffiles%2Foutdoor-v2.png%3Fv%3D1770140928",
+    "https://brand-poc-test.arturo-m.workers.dev/img?v=3&exp=1798481065&sig=6e5e2439cc36b0cdfb7c4d24f258089e&u=https%3A%2F%2Fbackdrop.com%2Fcdn%2Fshop%2Ffiles%2Fbda-homepage.png%3Fv%3D1769802590"
+  ]
+}`;
