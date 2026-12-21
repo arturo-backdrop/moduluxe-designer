@@ -7,32 +7,23 @@
 // Pipeline: parseBrand (text → brand) → planBrand (scene graph + brand → canvases → gfx per face) → applyPatches (items in → items out).
 // The canvases go through the normal graphics pipeline (store.registerImage), so undo, autosave and saving a design just work.
 //
-// Templates are small pluggable rules in RULES. Two exist today:
-//   logo   solid primaryColor background with the logo centred at LOGO_SCALE of the surface
-//   hero   a hero image kept whole (original aspect ratio) on ONE panel, as large as fits; the user can move and scale it afterwards
-// Later rules (per surface type, multi-panel graphics…) are added to RULES and to `assign`, nothing else changes.
+// The pictures themselves come from src/brand/templates/ (recipes per surface role, three levels: logo+colors, +headline, +hero images).
+// This file parses the pasted JSON, loads the images, decides which surfaces are free, and turns the designed pictures into panel graphics.
 // ─────────────────────────────────────────────────────────────
 import { registerImage } from '../three/graphics/store.js';
 import { layout } from '../three/graphics/layout.js';
-import { splitKey, newId, baseFace } from '../three/graphics/common.js';
+import { splitKey, newId } from '../three/graphics/common.js';
 import { classify } from './roles.js';
+import { renderDesign } from './templates/index.js';
 
-/** Logo size on a logo card, as a fraction of the surface (the logo is fitted inside a box this big). Tweak freely. */
-export const LOGO_SCALE = 0.6;
 /** Surfaces narrower than this (metres) are not dressed. Tiny on purpose: tower sides (~0.3 m) and corner poles (~0.04 m) take graphics too; the graphics engine already drops slivers. */
 export const MIN_SURFACE_W = 0.02;
-/** A surface at least this big counts as a "large wall panel" and is the first to receive a hero image. */
-export const LARGE_W = 0.8, LARGE_H = 1.2;
 /** Logo background removal: edge-connected pixels whose darkest channel is at least this (0-255) count as "white". */
 export const WHITE_MIN = 232;
 /** Pixels this close to the cleared area, and between FEATHER_MIN and WHITE_MIN, are faded out softly (no white halo around the logo). */
 export const FEATHER_MIN = 150, FEATHER_PX = 2;
 /** Give up (keep the original) if more than MAX_CLEARED of the logo's own area (the box around what is left) would be cleared, less than MIN_WHITE_BORDER of its border is white, or less than MIN_KEPT of the image is left. */
 export const MAX_CLEARED = 0.6, MIN_WHITE_BORDER = 0.9, MIN_KEPT = 0.005;
-/** Longest side of a hero image kept whole, in pixels. */
-export const HERO_PX = 2048;
-/** Longest side of a rendered card, in pixels. */
-export const MAX_CARD_PX = 1536;
 export const STYLES = [
   { id: 'mix', label: 'Mix', hint: 'Photos on the big panels, logo on the rest' },
   { id: 'logo', label: 'Logo on color', hint: 'Your color with your logo everywhere' },
@@ -213,37 +204,6 @@ export function removeLogoBackground(src) {
   return { img: cv, w, h };
 }
 
-// ── template rules ───────────────────────────────────────
-const cardSize = (aspect) => (aspect >= 1 ? { cw: MAX_CARD_PX, ch: Math.max(8, Math.round(MAX_CARD_PX / aspect)) } : { cw: Math.max(8, Math.round(MAX_CARD_PX * aspect)), ch: MAX_CARD_PX });
-const makeCanvas = (aspect) => { const { cw, ch } = cardSize(aspect), c = document.createElement('canvas'); c.width = cw; c.height = ch; return c; };
-const isDark = (hex) => { const n = parseInt(hex.slice(1), 16), r = n >> 16, g = (n >> 8) & 255, b = n & 255; return 0.299 * r + 0.587 * g + 0.114 * b < 150; };
-
-export const RULES = {
-  /** Solid fill (primaryColor) with the logo centred at LOGO_SCALE. Without a logo (or with "No logo") the company name stands in. */
-  logo({ aspect, brand, logo, useLogo }) {
-    const cv = makeCanvas(aspect), x = cv.getContext('2d'), W = cv.width, H = cv.height;
-    const bg = brand.primaryColor || brand.secondaryColor || '#ffffff';
-    x.fillStyle = bg; x.fillRect(0, 0, W, H);
-    if (logo && useLogo) {
-      const s = Math.min((W * LOGO_SCALE) / logo.w, (H * LOGO_SCALE) / logo.h), w = logo.w * s, h = logo.h * s;
-      x.imageSmoothingQuality = 'high'; x.drawImage(logo.img, (W - w) / 2, (H - h) / 2, w, h);
-    } else if (brand.companyName) {
-      x.fillStyle = isDark(bg) ? '#ffffff' : '#111111'; x.textAlign = 'center'; x.textBaseline = 'middle';
-      let size = Math.min(H, W) * 0.14; x.font = `700 ${size}px Figtree, Arial, sans-serif`;
-      const wide = W * LOGO_SCALE; if (x.measureText(brand.companyName).width > wide) { size *= wide / x.measureText(brand.companyName).width; x.font = `700 ${size}px Figtree, Arial, sans-serif`; }
-      x.fillText(brand.companyName, W / 2, H / 2);
-    }
-    return cv;
-  },
-  /** The hero image as it is (whole, original aspect ratio, capped at HERO_PX): it is placed on one panel uncropped, and the user can move and scale it in the Graphic editor. */
-  hero({ hero }) {
-    const k = Math.min(1, HERO_PX / Math.max(hero.w, hero.h)), cv = document.createElement('canvas');
-    cv.width = Math.max(1, Math.round(hero.w * k)); cv.height = Math.max(1, Math.round(hero.h * k));
-    const x = cv.getContext('2d'); x.imageSmoothingQuality = 'high'; x.drawImage(hero.img, 0, 0, cv.width, cv.height);
-    return cv;
-  },
-};
-
 // ── which surface gets which rule ────────────────────────
 const sigOf = (g) => [g.img, g.cx, g.oy, g.scale, g.bw, g.bh, g.fit, g.deg, g.rot].join('|');
 /** Is this a graphic Brand made and nobody touched since? */
@@ -252,7 +212,7 @@ export const isAutoBrand = (g) => !!(g && g.brand && g.img && g.brand.sig === si
 export const isEditedBrand = (g) => !!(g && g.brand && g.img && g.brand.sig !== sigOf(g));
 export const hasBrandGfx = (items) => items.some((i) => Object.values(i.gfx || {}).some((g) => g && g.brand));
 
-/** Surfaces of the booth that could be dressed, with their size and role: [{ key, uid, face, w, h, L, role, stack }] (see roles.js; templates do not use the role yet). */
+/** Surfaces of the booth that could be dressed, with their size and role: [{ key, uid, face, w, h, L, role, stack }] (see roles.js); `pl` is the plane the templates use to join touching panels. */
 export function surfaces(graph) {
   const out = [];
   for (const [key, geo] of graph.geo) {
@@ -260,34 +220,12 @@ export function surfaces(graph) {
     if (!it || geo.w < MIN_SURFACE_W || geo.hasFabric === false || /led/i.test(it.modelId || '')) continue;
     const L = layout([key], graph.geo);
     if (L.h < 0.2) continue;
-    out.push({ key, uid, face, w: L.stripW, h: L.h, L, pos: [geo.L.x + geo.R.x, geo.L.z + geo.R.z] });
+    out.push({ key, uid, face, w: L.stripW, h: L.h, L, pos: [geo.L.x + geo.R.x, geo.L.z + geo.R.z], pl: { L: [geo.L.x, geo.L.z], R: [geo.R.x, geo.R.z], n: [geo.n.x, geo.n.z], top: geo.top, bot: geo.bot } });
   }
   const roles = classify(out, graph);
   for (const s of out) Object.assign(s, roles.get(s.key));
   return out.sort((a, b) => (a.pos[0] - b.pos[0]) || (a.pos[1] - b.pos[1]) || (a.key < b.key ? -1 : 1));
 }
-const isLarge = (s) => s.w >= LARGE_W && s.h >= LARGE_H;
-
-/**
- * Decide a rule for every surface (key -> 'hero' | 'logo' | null). Pluggable: add rules here (per surface type, multi-panel…).
- * Each hero image goes whole on ONE panel: the large wall panel (fronts first) whose proportions are closest to the image, so little is left empty.
- * Every other surface gets the logo rule. `heroAspects[i]` is the aspect (w/h) of hero i; the result also carries `heroOf` (key -> hero index).
- */
-export function assign(list, { style, heroAspects = [], logoOk }) {
-  const out = new Map(); out.heroOf = new Map();
-  if (!heroAspects.length && !logoOk) return out;
-  const large = list.filter(isLarge), fronts = large.filter((s) => baseFace(s.face) === 'front');
-  const pool = (style === 'photos' ? large : (fronts.length ? fronts : large)).slice();
-  if (!pool.length) pool.push(...[...list].sort((a, b) => b.w * b.h - a.w * a.h).slice(0, heroAspects.length));   // a small booth: its biggest surfaces
-  if (style !== 'logo') heroAspects.forEach((asp, i) => {
-    let best = -1, bestD = Infinity;
-    pool.forEach((s, j) => { const d = Math.abs(Math.log((s.w / s.h) / asp)); if (d < bestD) { bestD = d; best = j; } });
-    if (best >= 0) { const [s] = pool.splice(best, 1); out.heroOf.set(s.key, i); }
-  });
-  for (const s of list) out.set(s.key, out.heroOf.has(s.key) ? 'hero' : (logoOk ? 'logo' : null));
-  return out;
-}
-
 /**
  * Render the cards and build the gfx for every surface that may be dressed.
  * Never touches a surface the user already set up: only empty ones, plus (with `replaceAuto`) ones Brand made itself and nobody edited.
@@ -297,31 +235,24 @@ export async function planBrand({ brand, graph, items, style = 'mix', noLogo = f
   const notices = [];
   const imgs = images || await loadBrandImages(brand);
   notices.push(...imgs.fails);
-  const wantsLogo = noLogo ? 'name' : (imgs.logo ? 'logo' : (brand.companyName && !brand.logo ? 'name' : null));
   const free = surfaces(graph).filter((s) => {
     const g = items.find((i) => i.uid === s.uid)?.gfx?.[s.face];
     return !g || !g.img || (replaceAuto && isAutoBrand(g));
   });
-  const rules = assign(free, { style, heroAspects: imgs.heroes.map((h) => h.w / h.h), logoOk: !!imgs.logo && !noLogo || wantsLogo === 'name' || !!(brand.primaryColor || brand.secondaryColor) });
-  const cache = new Map(), patches = new Map(); let count = 0;
-  for (const s of free) {
-    const rule = rules.get(s.key); if (!rule) continue;
-    const aspect = s.w / s.h;
-    let gfx;
-    if (rule === 'hero') {
-      const hi = rules.heroOf.get(s.key), hero = imgs.heroes[hi], ck = `hero${hi}`;
-      if (!cache.has(ck)) cache.set(ck, await registerImage({ name: 'Brand photo', kind: 'raster', canvas: RULES.hero({ hero }) }));
-      // the whole image, as large as fits inside the surface (fit, not fill): nothing is cropped
-      const ia = hero.w / hero.h, bh = Math.min(s.w / ia, s.h);
-      gfx = { set: newId('brand'), img: cache.get(ck), cx: s.w / 2, oy: 0, scale: 1, bw: bh * ia, bh, fit: 'fit', rot: 0, deg: 0 };
-    } else {
-      const ck = `${rule}:${Math.round(aspect * 20)}`;
-      if (!cache.has(ck)) cache.set(ck, await registerImage({ name: 'Brand card', kind: 'raster', canvas: RULES[rule]({ aspect, brand, logo: imgs.logo, useLogo: !noLogo }) }));
-      gfx = { set: newId('brand'), img: cache.get(ck), cx: s.w / 2, oy: 0, scale: 1, bw: s.w, bh: s.h, fit: 'fill', rot: 0, deg: 0 };
+  const patches = new Map(); let count = 0;
+  const usable = imgs.logo || imgs.heroes.length || brand.primaryColor || brand.secondaryColor || brand.companyName;
+  if (free.length && usable) {
+    const design = await renderDesign({ surfaces: free, brand, assets: { logo: noLogo ? null : imgs.logo, heroes: imgs.heroes }, style });
+    notices.push(...design.notes);
+    const recipeOf = new Map(); for (const p of design.plan) for (const k of p.keys) recipeOf.set(k, p.recipe);
+    for (const s of free) {
+      const cv = design.slices.get(s.key); if (!cv) continue;
+      const img = await registerImage({ name: 'Brand card', kind: 'raster', canvas: cv });
+      const gfx = { set: newId('brand'), img, cx: s.w / 2, oy: 0, scale: 1, bw: s.w, bh: s.h, fit: 'fill', rot: 0, deg: 0 };
+      gfx.brand = { sig: sigOf(gfx), rule: recipeOf.get(s.key) || 'template' };
+      if (!patches.has(s.uid)) patches.set(s.uid, {});
+      patches.get(s.uid)[s.face] = gfx; count++;
     }
-    gfx.brand = { sig: sigOf(gfx), rule };
-    if (!patches.has(s.uid)) patches.set(s.uid, {});
-    patches.get(s.uid)[s.face] = gfx; count++;
   }
   if (!count) notices.push(imgs.fails.length ? 'Nothing could be applied because the images did not load.' : 'There was nothing to dress: every surface already has your own graphic, or the booth has no surfaces that can carry one.');
   return { patches, count, notices };

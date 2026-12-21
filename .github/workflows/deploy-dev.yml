@@ -27,6 +27,7 @@ jobs:
         env:
           VITE_BASE: /moduluxe-designer/dev/
           VITE_SHOW_PANOLED: '1'
+          VITE_BRAND_GALLERY: '1'
 
       # Publishes to /dev/ on the gh-pages branch; the production files
       # at the root are left untouched.

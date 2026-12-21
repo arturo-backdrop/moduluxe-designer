@@ -18,19 +18,29 @@ Code: `src/brand/` (templates, planning, state) and `src/components/BrandFlow.js
 { "logo": "url_to_logo", "primaryColor": "#HEX", "secondaryColor": "#HEX", "companyName": "name", "tagLine": "tagline", "heroImages": ["url_1", "url_2"] }
 ```
 
-Text copied from Markdown or rich text is cleaned first (trailing `\`, `\:` escapes, `&#x20;` entities, curly quotes, code fences). Invalid JSON shows an error with the line; missing or invalid fields are reported and whatever is present is used. All fields are stored (in `localStorage`, key `moduluxe-brand:v1`); only the two rules below use them today.
+Text copied from Markdown or rich text is cleaned first (trailing `\`, `\:` escapes, `&#x20;` entities, curly quotes, code fences). Invalid JSON shows an error with the line; missing or invalid fields are reported and whatever is present is used. All fields are stored (in `localStorage`, key `moduluxe-brand:v1`); the templates use them.
 Image addresses must allow other websites to load them (CORS). If one does not, the notice says which image failed and the rest still applies. `data:` URLs always work, and the sample uses generated images.
 
-## Template rules (`src/brand/brand.js`, `RULES`)
+## Templates (`src/brand/templates/`)
 
-| Rule | What it draws |
-| --- | --- |
-| `logo` | Solid `primaryColor` background with the logo centred at `LOGO_SCALE` (0.6) of the surface; the logo is fitted inside that box. With *No logo* (or no logo given) the company name is drawn instead. |
-| `hero` | A hero image kept whole (original aspect ratio, never cropped) on ONE panel, as large as fits (`fit`, not `fill`). It is the real image, so in the Graphic editor the user can move it, scale it, or switch to Fill. |
+Everything is analysed and drawn in the browser (canvas): no server, no AI. Entry point `renderDesign()` in `templates/index.js`; `brand.js planBrand()` turns the pictures into panel graphics.
 
-`assign()` decides which rule each surface gets: each hero goes on one large wall panel (at least 0.8 m × 1.2 m, fronts first): the one whose proportions are closest to the image, so the least is left empty. Every other surface gets the logo rule (with no logo, the company name on the color). With no heroes, the logo rule is used everywhere. Every graphic-capable surface is dressed, including narrow tower sides and corner poles (logo rule, fitted inside the surface); only LED models and slivers the graphics engine does not treat as a panel are skipped.
-Logos: a JPG's white background is removed automatically (white connected to the image border becomes transparent, soft edge, interior whites kept). It is skipped when the logo already has transparency, has no clear white border, or would lose more than `MAX_CLEARED` (60%) of its own area. Constants `WHITE_MIN`, `FEATHER_*`, `MAX_CLEARED` in `brand.js`. If the booth has no header, counter, etc., nothing is applied there.
-More rules (per surface type, multi-panel graphics) plug into `RULES` and `assign()`; none are built yet.
+**Palette and character.** `makePalette()` builds a ground gradient from the primary color (secondary as accent). If the logo would not read on it (contrast below `LOGO_MIN_CONTRAST`) the ground switches to the secondary color or a lighter/darker shade; a plate is drawn behind a logo only when the area under it is still too close or too busy. The look is inferred from the colors: **sober** (grey, black, very dark or very pale), **playful** (saturated and lively with a contrasting secondary: bold shapes, uppercase black type), **modern** (everything else: soft glow).
+
+**Scenes.** Panels on the same plane that touch each other are designed as ONE picture and then sliced, so a hero or a band runs across them. Headers, counters, doors, sides, poles and canopies are designed on their own. Which is which comes from `roles.js`.
+
+**Levels (it always falls back, never blank).**
+- **L0** logo + colors: ground, big logo on counters/towers/the main wall, small logo with margin elsewhere.
+- **L1** plus tagline (or the company name): a big headline on wide walls, a header, a tower. `HEADLINE_EVERY` and `TEXT_BUDGET` stop a booth from repeating it on every panel.
+- **L2** plus hero images: the biggest wall scene gets the best hero (cropped only up to `HERO_MAX_CROP`, otherwise kept whole over a soft backdrop); the headline goes in the quietest zone found by pixel analysis, with a soft pool behind it only if needed. One hero per wall scene; side scenes get alternating detail crops. Heroes smaller than `HERO_MIN_PX`, or too busy / text-like (checked on a 256 px copy), are skipped with a notice.
+
+**Recipes** (`recipes.js`, about 4-6 per kind): wall, tower, header, counter, side, pole, canopy; e.g. `wall2_full`, `wall2_band`, `wall1_block`, `counter0_logo`. Each brand picks among them with a seeded choice (same brand, same look), penalising a recipe already used on the booth. `gfx.brand.rule` stores the recipe id. All the numbers (logo sizes in metres, margins, thresholds, text budget) are in `templates/tune.js`.
+
+The Graphic editor style chips: *Mix* (above), *Logo on color* (no photos), *Photos* (heroes on every wall and tower scene that can take one).
+
+## Preview gallery (dev only)
+
+`/dev/?brandgallery=1` (the dev preview and `vite dev`; not in production builds). Tab **Booth** dresses 12 sample brands (dark, light, colorful, no tagline, no heroes, logo only, vertical logo, very wide logo, busy photos, logo-same-color-as-ground, plus a Backdrop stand-in) on the same booth, with the planner's real choices and notices. Tab **Templates** shows every recipe on every brand. "variation seed" shows other picks; "Add brand JSON" renders your own brand (real URLs need CORS). Fixtures of real booths (`The Core`, `The Vortex`, `The Peak`, `Flow`, `The Bloom`) are in `src/brand/gallery/fixtures.json`.
 
 ## What is never touched
 
