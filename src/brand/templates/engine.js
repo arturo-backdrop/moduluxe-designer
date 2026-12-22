@@ -118,7 +118,7 @@ export function prepLogo(L) {
     const mx = Math.max(d[i], d[i + 1], d[i + 2]), mn = Math.min(d[i], d[i + 1], d[i + 2]), cc = mx - mn; if (cc < 60) continue;
     const hue = mx === d[i] ? ((d[i + 1] - d[i + 2]) / cc + 6) % 6 : mx === d[i + 1] ? (d[i + 2] - d[i]) / cc + 2 : (d[i] - d[i + 1]) / cc + 4; bins[Math.floor(hue * 2) % 12]++; n++;
   }
-  const big = bins.map((v, i) => (v > n * 0.12 ? i : -1)).filter((i) => i >= 0);
+  const big = bins.map((v, i) => (v > n * 0.05 ? i : -1)).filter((i) => i >= 0);
   const multi = n > cnt * 0.2 && big.some((i) => big.some((j) => { const q = Math.abs(i - j); return Math.min(q, 12 - q) >= 2; }));
   let x0 = w, y0 = h, x1 = 0, y1 = 0;
   for (let j = 0; j < h; j++) for (let i = 0; i < w; i++) if (d[at(i, j) + 3] > 24) { if (i < x0) x0 = i; if (i > x1) x1 = i; if (j < y0) y0 = j; if (j > y1) y1 = j; }
