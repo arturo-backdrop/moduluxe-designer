@@ -35,5 +35,6 @@ Fixtures live in `src/brand/gallery/fixtures.json`; "Tower + wall + pole + count
 ## Known gaps
 
 * Font is Figtree (the app font), not Montserrat as in the lab.
+* Photos are reused (another crop) when there are fewer photos than walls, so no wall is left flat next to a photo wall; a side face at least 0.6 m wide and 1 m tall counts as a wall.
 * Panel sides do not yet continue the photo (they are plain brand color, which the rules allow).
 * The "light wall + dark counter" booth style from the lab is not a style of its own; a light brand color just turns the counter near-black.

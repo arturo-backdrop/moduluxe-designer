@@ -231,6 +231,10 @@ export function photo(c, o = {}) {
     const vx = (1 - vw) * fx, vy = (1 - vh) * fy, keep = zoneCost(D, vx, vy, vw, vh, { x: 0, y: 0, w: 1, h: 1 }).g / all;
     for (const z of zones) { const q = zoneCost(D, vx, vy, vw, vh, z), cost = q.g + q.sd * 0.12 + z.p - (o.mode === 'clean' ? 1 : wide ? 0.03 : 0.1) * Math.min(keep, 1.1) + Math.abs(fx - 0.5) * 0.006; if (!best || cost < best.cost) best = { cost, fx, fy, z, q }; }
   }
+  if (o.variant && o.mode === 'clean') {                                     // the same photo again on another surface: another crop
+    if (vw < 0.98) best.fx = [0.1, 0.9, 0.5][(o.variant - 1) % 3];
+    if (vh < 0.98) best.fy = [0.2, 0.8, 0.5][(o.variant - 1) % 3];
+  }
   const draw = () => hero(c, R(0, 0, W, H), { i: o.i || 0, fx: best.fx, fy: best.fy });
   draw(); if (o.mode === 'clean') return;
   let cp = o.mode === 'logo' ? { head: '', small: '' } : copy(c), logo = o.mode !== 'headline';

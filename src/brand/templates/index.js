@@ -28,6 +28,9 @@ export function ensureFonts() {
 
 // ── geometry: surfaces → scenes ──────────────────────────
 const SCENE_ROLES = new Set(['wall', 'storage', 'shelf', 'woodline', 'other', 'pole']);
+/** A "side" face this big (m) is really a wall: the side of a storage unit or a deep box is a full panel to look at, so it gets photo like any wall. */
+const BIG_SIDE_W = 0.6, BIG_SIDE_H = 1.0;
+const isBigSide = (s) => s.role === 'side' && s.w >= BIG_SIDE_W && s.h >= BIG_SIDE_H;
 const KIND_OF_ROLE = { header: 'header', counter: 'counter', console: 'counter', lightbox: 'counter', door: 'door', side: 'side', tv: 'side', canopy: 'canopy' };
 const COUNTER_MODEL = /^counter_|^console_|corner_connector|lightbox$|^multimedia_/;
 
@@ -100,7 +103,7 @@ export async function renderDesign({ surfaces, brand, assets, style = 'mix', kee
   const b = makeBrand(brand, assets, style, noteList), pal = palette(b), slices = new Map(), plan = [];
 
   // objects to design: scenes of touching wall-like panels (with the poles next to them) + single surfaces
-  const sceneSurfs = surfaces.filter((s) => SCENE_ROLES.has(s.role) && s.pl && !(s.pl.n[0] === 0 && s.pl.n[1] === 0));
+  const sceneSurfs = surfaces.filter((s) => (SCENE_ROLES.has(s.role) || isBigSide(s)) && s.pl && !(s.pl.n[0] === 0 && s.pl.n[1] === 0));
   const heads = surfaces.filter((s) => s.role === 'header' && s.pl && !(s.pl.n[0] === 0 && s.pl.n[1] === 0));
   const objs = buildScenes(sceneSurfs, heads).map((sc) => {
     const rows = new Set(sc.items.filter((i) => i.s.role !== 'pole').map((i) => Math.round(i.p.v0 / 0.15)));    // panels stacked on top of each other
@@ -124,11 +127,13 @@ export async function renderDesign({ surfaces, brand, assets, style = 'mix', kee
     photo, tone: darkRibbon ? 'dark' : 'brand',
     logoCarrier: objs.some((o) => o.kind === 'tower' || o.kind === 'header'),
     heroNext: 0,
-    // first call (the message wall) takes the best photo; others get the next unused one; with style 'photos' they are reused when there are few
+    // first call (the message wall) takes the best photo; the others take the next ones. There are usually fewer photos than walls, and a flat wall
+    // next to a photo wall looks unfinished, so photos are reused with a different crop (variant) instead of leaving the wall plain.
     takeHero(first) {
-      if (first) { this.heroNext = Math.max(this.heroNext, 1); return 0; }
-      if (this.heroNext < b.heroes.length) return this.heroNext++;
-      return style === 'photos' && b.heroes.length ? (this.heroNext++ % b.heroes.length) : null;
+      if (!b.heroes.length) return null;
+      if (first) { this.heroNext = Math.max(this.heroNext, 1); return { i: 0, variant: 0 }; }
+      const n = this.heroNext++;
+      return { i: n % b.heroes.length, variant: Math.floor(n / b.heroes.length) };
     },
   };
   // the message goes on ONE wall: the biggest front wall at least HEADLINE_MIN_W wide

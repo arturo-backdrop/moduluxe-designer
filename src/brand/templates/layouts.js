@@ -18,7 +18,7 @@ const shortHead = (c) => { const t = (c.b.tagline || '').trim(); return !!t && t
 function messageWall(c, ctx, o) {
   const wide = o.kind === 'wall', f = frame(c), m = mg(c) * (wide ? 1.5 : 1);
   if (ctx.photo && c.b.heroes.length) {
-    const i = ctx.takeHero(true);
+    const { i } = ctx.takeHero(true);
     if (wide) {
       // photo with headline only when the tower or header already carries the logo; otherwise logo + headline
       if (ctx.logoCarrier && shortHead(c)) { photo(c, { mode: 'headline', px: 0.42, i }); return 'wall-photo-headline'; }
@@ -33,16 +33,16 @@ function messageWall(c, ctx, o) {
 }
 /** Any other wall: a clean photo, or plain color / ribbon. No logo, no text. */
 function quietWall(c, ctx) {
-  const i = ctx.photo ? ctx.takeHero(false) : null;
-  if (i != null) { photo(c, { mode: 'clean', i }); return 'wall-photo-clean'; }
+  const h = ctx.photo ? ctx.takeHero(false) : null;
+  if (h) { photo(c, { mode: 'clean', i: h.i, variant: h.variant }); return 'wall-photo-clean'; }
   const g = tone(c, ctx.tone); paintGround(c, R(0, 0, c.W, c.H), ctx.photo ? 'solid' : 'ribbon', g); return ctx.photo ? 'wall-plain' : 'wall-ribbon';
 }
 /** Tower: the top third carries the logo (seen from far away). Below: one clean photo, or plain color / ribbon. */
 function tower(c, ctx) {
   const t = c.H / 3, g = tone(c, ctx.tone), f = frame(c);
   if (ctx.photo) {
-    const i = ctx.takeHero(false);
-    if (i != null) { sub(c, R(0, t, c.W, t * 2), (k) => photo(k, { mode: 'clean', i })); solid(c, R(0, 0, c.W, t), g); heroLogo(c, R(f.x, 0, f.w, t), g); return 'tower-solid-photo'; }
+    const h = ctx.takeHero(false);
+    if (h) { sub(c, R(0, t, c.W, t * 2), (k) => photo(k, { mode: 'clean', i: h.i, variant: h.variant })); solid(c, R(0, 0, c.W, t), g); heroLogo(c, R(f.x, 0, f.w, t), g); return 'tower-solid-photo'; }
     solid(c, R(0, 0, c.W, c.H), g); heroLogo(c, R(f.x, 0, f.w, t), g); return 'tower-solid';
   }
   paintGround(c, R(0, 0, c.W, c.H), 'ribbon', g); heroLogo(c, R(f.x, 0, f.w, t), g); return 'tower-ribbon';
