@@ -40,12 +40,14 @@ function quietWall(c, ctx) {
 /** Tower: the top third carries the logo (seen from far away). Below: one clean photo, or plain color / ribbon. */
 function tower(c, ctx) {
   const t = c.H / 3, g = tone(c, ctx.tone), f = frame(c);
+  const segs = c.segs || [f];                                   // a tower wrapped all the way around has one segment per face: the logo goes on each
+  const logos = () => segs.forEach((sg) => heroLogo(c, R(sg.x, 0, sg.w, t), g));
   if (ctx.photo) {
     const h = ctx.takeHero(false);
-    if (h) { sub(c, R(0, t, c.W, t * 2), (k) => photo(k, { mode: 'clean', i: h.i, variant: h.variant })); solid(c, R(0, 0, c.W, t), g); heroLogo(c, R(f.x, 0, f.w, t), g); return 'tower-solid-photo'; }
-    solid(c, R(0, 0, c.W, c.H), g); heroLogo(c, R(f.x, 0, f.w, t), g); return 'tower-solid';
+    if (h) { sub(c, R(0, t, c.W, t * 2), (k) => photo(k, { mode: 'clean', i: h.i, variant: h.variant })); solid(c, R(0, 0, c.W, t), g); logos(); return c.segs ? 'tower-wrapped-photo' : 'tower-solid-photo'; }
+    solid(c, R(0, 0, c.W, c.H), g); logos(); return 'tower-solid';
   }
-  paintGround(c, R(0, 0, c.W, c.H), 'ribbon', g); heroLogo(c, R(f.x, 0, f.w, t), g); return 'tower-ribbon';
+  paintGround(c, R(0, 0, c.W, c.H), 'ribbon', g); logos(); return 'tower-ribbon';
 }
 function header(c, ctx) { const g = tone(c, ctx.tone), f = frame(c); solid(c, R(0, 0, c.W, c.H), g); heroLogo(c, R(f.x, c.H * 0.14, f.w, c.H * 0.72), g, { k: 0.7, max: 0.6 }); return 'header-logo'; }
 /** Counter front: the biggest logo. It contrasts with the wall behind it: a light brand color turns near-black. */

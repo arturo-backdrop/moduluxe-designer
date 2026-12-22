@@ -70,6 +70,38 @@ function buildScenes(list, heads = []) {
   });
 }
 
+// ── towers: one print all the way around ─────────────────
+const dist2 = (a, b) => Math.hypot(a[0] - b[0], a[1] - b[1]);
+/** World point (x,z) of the left end (u0) and right end (u1) of a scene, seen from outside. */
+function endsOf(o) {
+  const lo = o.parts.reduce((a, b) => (b.p.u0 < a.p.u0 ? b : a)), hi = o.parts.reduce((a, b) => (b.p.u1 > a.p.u1 ? b : a));
+  return { a: lo.p.flip ? lo.s.pl.R : lo.s.pl.L, b: hi.p.flip ? hi.s.pl.L : hi.s.pl.R };
+}
+/**
+ * Towers whose faces meet at a corner (the right end of one is the left end of the next, going around) are ONE print wrapped around the column:
+ * the picture is drawn once as a long strip and each face takes its slice. Returns the objects with those towers replaced by one wrapped object each.
+ */
+function wrapTowers(objs) {
+  const towers = objs.filter((o) => o.kind === 'tower' && o.scene), e = new Map(towers.map((o) => [o, endsOf(o)]));
+  const next = new Map(), hasPrev = new Set();
+  for (const a of towers) for (const b of towers) {
+    if (a === b || next.has(a) || hasPrev.has(b)) continue;
+    const na = a.parts[0].p.n, nb = b.parts[0].p.n;
+    if (Math.abs(na[0] * nb[0] + na[1] * nb[1]) > 0.3 || dist2(e.get(a).b, e.get(b).a) > 0.12 || Math.abs(a.v1 - b.v1) > 0.15 || Math.abs(a.h - b.h) > 0.15) continue;
+    next.set(a, b); hasPrev.add(b);
+  }
+  const seen = new Set(), out = objs.filter((o) => !towers.includes(o));
+  const walk = (start) => { const chain = []; let o = start; while (o && !seen.has(o)) { seen.add(o); chain.push(o); o = next.get(o); } return chain; };
+  const chains = [...towers.filter((o) => !hasPrev.has(o)).map(walk), ...towers.filter((o) => !seen.has(o)).map(walk)].filter((c) => c.length);
+  for (const chain of chains) {
+    if (chain.length === 1) { out.push(chain[0]); continue; }
+    let off = 0; const parts = [], segs = [];
+    for (const m of chain) { segs.push({ x: off, w: m.w }); for (const pt of m.parts) parts.push({ ...pt, ox: off + pt.p.u0 - m.u0 }); off += m.w; }
+    out.push({ kind: 'tower', scene: true, wrapped: chain.length, parts, segs, u0: chain[0].u0, u1: chain[0].u0 + off, v1: Math.max(...chain.map((m) => m.v1)), w: off, h: Math.max(...chain.map((m) => m.h)), area: chain.reduce((a, m) => a + m.area, 0), coreW: off, padL: 0, padR: 0 });
+  }
+  return out;
+}
+
 // ── brand → what the painter needs ───────────────────────
 function makeBrand(brand, assets, style, notes) {
   const logo = prepLogo(assets.logo || null);
@@ -105,7 +137,7 @@ export async function renderDesign({ surfaces, brand, assets, style = 'mix', kee
   // objects to design: scenes of touching wall-like panels (with the poles next to them) + single surfaces
   const sceneSurfs = surfaces.filter((s) => (SCENE_ROLES.has(s.role) || isBigSide(s)) && s.pl && !(s.pl.n[0] === 0 && s.pl.n[1] === 0));
   const heads = surfaces.filter((s) => s.role === 'header' && s.pl && !(s.pl.n[0] === 0 && s.pl.n[1] === 0));
-  const objs = buildScenes(sceneSurfs, heads).map((sc) => {
+  let objs = buildScenes(sceneSurfs, heads).map((sc) => {
     const rows = new Set(sc.items.filter((i) => i.s.role !== 'pole').map((i) => Math.round(i.p.v0 / 0.15)));    // panels stacked on top of each other
     const kind = sc.onlyPoles ? 'pole' : sc.w >= TUNE.WIDE_MIN_W ? 'wall' : sc.w <= TUNE.TOWER_MAX_W && (rows.size >= 2 || sc.h >= TUNE.TOWER_MIN_H) ? 'tower' : 'panel';
     const parts = sc.items.map((i) => ({ s: i.s, p: i.p })).sort((a, c) => a.p.u0 - c.p.u0 || c.p.v1 - a.p.v1);
@@ -118,6 +150,7 @@ export async function renderDesign({ surfaces, brand, assets, style = 'mix', kee
     if (kind === 'side' && COUNTER_MODEL.test(s.modelId || '')) kind = 'counterSide';
     objs.push({ kind, scene: false, parts: [{ s, p }], u0: p ? p.u0 : 0, u1: p ? p.u1 : s.w, v1: p ? p.v1 : s.h, w: s.w, h: s.h, area: s.w * s.h, padL: 0, padR: 0 });
   }
+  objs = wrapTowers(objs);
   objs.sort((a, c) => c.area - a.area);
 
   // booth-wide decisions
@@ -145,16 +178,16 @@ export async function renderDesign({ surfaces, brand, assets, style = 'mix', kee
   for (const o of order) {
     const pm = Math.min(TUNE.MAX_PM, TUNE.MAX_CARD_PX / Math.max(o.w, o.h, 0.1));
     const W = Math.max(8, Math.round(o.w * pm)), H = Math.max(8, Math.round(o.h * pm)), cv = makeCanvas(W, H), x = cv.getContext('2d', { willReadFrequently: true });
-    const c = { x, W, H, K: pm, b, pal, say, padL: Math.round(o.padL * pm), padR: Math.round(o.padR * pm), wx: o.u0, noHero: false };
+    const c = { x, W, H, K: pm, b, pal, say, segs: o.segs ? o.segs.map((g) => ({ x: g.x * pm, w: g.w * pm })) : null, padL: Math.round(o.padL * pm), padR: Math.round(o.padR * pm), wx: o.u0, noHero: false };
     let layout = 'plain';
     try { layout = paintObject(c, ctx, o); } catch (e) { console.warn('[brand] layout failed', o.kind, e); x.fillStyle = b.primary; x.fillRect(0, 0, W, H); }
-    plan.push({ kind: o.kind, recipe: layout, level: ctx.photo ? 'photo' : 'ribbon', hero: null, heroMode: null, w: o.w, h: o.h, keys: o.parts.map((p) => p.s.key), mainScene: !!o.main, canvas: keepScenes ? cv : undefined, poles: !!(o.padL > 0.001 || o.padR > 0.001) });
+    plan.push({ kind: o.kind, recipe: layout, level: ctx.photo ? 'photo' : 'ribbon', hero: null, heroMode: null, w: o.w, h: o.h, keys: o.parts.map((p) => p.s.key), mainScene: !!o.main, canvas: keepScenes ? cv : undefined, wrapped: o.wrapped || 0, poles: !!(o.padL > 0.001 || o.padR > 0.001) });
     // slice the picture for every surface of the object (a pole gets its strip of the same print)
-    for (const { s, p } of o.parts) {
+    for (const { s, p, ox } of o.parts) {
       const sw = Math.max(1, Math.round(s.w * pm)), sh = Math.max(1, Math.round(s.h * pm)), sc = makeCanvas(sw, sh), sx = sc.getContext('2d');
       if (!o.scene || !p) sx.drawImage(cv, 0, 0, W, H, 0, 0, sw, sh);
       else {
-        const px = (p.u0 - o.u0) * pm, py = (o.v1 - p.v1) * pm, pw = (p.u1 - p.u0) * pm, ph = (p.v1 - p.v0) * pm;
+        const px = (o.segs ? ox : p.u0 - o.u0) * pm, py = (o.v1 - p.v1) * pm, pw = (p.u1 - p.u0) * pm, ph = (p.v1 - p.v0) * pm;
         if (p.flip) { sx.save(); sx.translate(sw, 0); sx.scale(-1, 1); }
         sx.drawImage(cv, px, py, pw, ph, 0, 0, sw, sh);
         if (p.flip) sx.restore();
