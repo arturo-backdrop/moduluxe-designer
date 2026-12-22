@@ -18,6 +18,8 @@ export function hsl(c) {
   return { h, s, l };
 }
 export const rgba = (c, a) => { const [r, g, b] = typeof c === 'string' ? hexToRgb(c) : c; return `rgba(${Math.round(r)},${Math.round(g)},${Math.round(b)},${a})`; };
+/** HSV saturation (0-1) of a '#hex'. */
+export const sat = (h) => { const [r, g, b] = hexToRgb(h).map((v) => v / 255), mx = Math.max(r, g, b), mn = Math.min(r, g, b); return mx === 0 ? 0 : (mx - mn) / mx; };
 /** White or near-black, whichever reads better on `bg`. */
 export const inkOn = (bg) => (contrast('#ffffff', bg) >= contrast('#101216', bg) ? '#ffffff' : '#101216');
 

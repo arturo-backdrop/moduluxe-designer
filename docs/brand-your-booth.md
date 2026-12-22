@@ -25,22 +25,15 @@ Image addresses must allow other websites to load them (CORS). If one does not, 
 
 Everything is analysed and drawn in the browser (canvas): no server, no AI. Entry point `renderDesign()` in `templates/index.js`; `brand.js planBrand()` turns the pictures into panel graphics.
 
-**Palette and character.** `makePalette()` builds a ground gradient from the primary color (secondary as accent). If the logo would not read on it (contrast below `LOGO_MIN_CONTRAST`) the ground switches to the secondary color or a lighter/darker shade; a plate is drawn behind a logo only when the area under it is still too close or too busy. The look is inferred from the colors: **sober** (grey, black, very dark or very pale), **playful** (saturated and lively with a contrasting secondary: bold shapes, uppercase black type), **modern** (everything else: soft glow).
+**How the pictures are made.** Since 2026-12-22 the templates follow the approved "Booth graphics rules" (Template Lab). Full description of the rules and the code that applies them: `docs/brand-templates.md`.
 
-**Scenes.** Panels on the same plane that touch each other are designed as ONE picture and then sliced, so a hero or a band runs across them. Headers, counters, doors, sides, poles and canopies are designed on their own. Which is which comes from `roles.js`.
-
-**Levels (it always falls back, never blank).**
-- **L0** logo + colors: ground, big logo on counters/towers/the main wall, small logo with margin elsewhere.
-- **L1** plus tagline (or the company name): a big headline on wide walls, a header, a tower. `HEADLINE_EVERY` and `TEXT_BUDGET` stop a booth from repeating it on every panel.
-- **L2** plus hero images: the biggest wall scene gets the best hero (cropped only up to `HERO_MAX_CROP`, otherwise kept whole over a soft backdrop); the headline goes in the quietest zone found by pixel analysis, with a soft pool behind it only if needed. One hero per wall scene; side scenes get alternating detail crops. Heroes smaller than `HERO_MIN_PX`, or too busy / text-like (checked on a 256 px copy), are skipped with a notice.
-
-**Recipes** (`recipes.js`, about 4-6 per kind): wall, tower, header, counter, side, pole, canopy; e.g. `wall2_full`, `wall2_band`, `wall1_block`, `counter0_logo`. Each brand picks among them with a seeded choice (same brand, same look), penalising a recipe already used on the booth. `gfx.brand.rule` stores the recipe id. All the numbers (logo sizes in metres, margins, thresholds, text budget) are in `templates/tune.js`.
+In short: one booth style for the whole booth (photo + brand color, or ribbon when there is no usable photo); panels on the same plane that touch each other (and the corner poles next to them) are ONE picture, sliced afterwards, so a photo runs onto the pole; one wall carries the message (logo + headline, never cut, once per booth); towers, headers, counter fronts and doors carry the logo; everything else is a clean photo, plain color or ribbon; counter and panel sides carry no logo. `gfx.brand.rule` stores the layout name (e.g. `wall-photo-lockup`). All numbers are in `templates/tune.js`.
 
 The Graphic editor style chips: *Mix* (above), *Logo on color* (no photos), *Photos* (heroes on every wall and tower scene that can take one).
 
 ## Preview gallery (dev only)
 
-`/dev/?brandgallery=1` (the dev preview and `vite dev`; not in production builds). Tab **Booth** dresses 12 sample brands (dark, light, colorful, no tagline, no heroes, logo only, vertical logo, very wide logo, busy photos, logo-same-color-as-ground, plus a Backdrop stand-in) on the same booth, with the planner's real choices and notices. Tab **Templates** shows every recipe on every brand. "variation seed" shows other picks; "Add brand JSON" renders your own brand (real URLs need CORS). Fixtures of real booths (`The Core`, `The Vortex`, `The Peak`, `Flow`, `The Bloom`) are in `src/brand/gallery/fixtures.json`.
+`/dev/?brandgallery=1` (the dev preview and `vite dev`; not in production builds). Dresses 12 sample brands (dark, light, colorful, no tagline, no heroes, logo only, vertical logo, very wide logo, busy photos, logo-same-color-as-ground, plus a Backdrop stand-in) on the same booth, with the planner's real choices and notices. "Add brand JSON" renders your own brand (real URLs need CORS). `&preset=` and `&style=` pick the booth and style. Fixtures of real booths (`The Core`, `The Vortex`, `The Peak`, `Flow`, `The Bloom`) are in `src/brand/gallery/fixtures.json`.
 
 ## What is never touched
 

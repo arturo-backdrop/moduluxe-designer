@@ -7,7 +7,7 @@
 // Pipeline: parseBrand (text → brand) → planBrand (scene graph + brand → canvases → gfx per face) → applyPatches (items in → items out).
 // The canvases go through the normal graphics pipeline (store.registerImage), so undo, autosave and saving a design just work.
 //
-// The pictures themselves come from src/brand/templates/ (recipes per surface role, three levels: logo+colors, +headline, +hero images).
+// The pictures themselves come from src/brand/templates/ (the approved "Booth graphics rules": one booth style, one job per surface, poles continue their panel). See docs/brand-templates.md.
 // This file parses the pasted JSON, loads the images, decides which surfaces are free, and turns the designed pictures into panel graphics.
 // ─────────────────────────────────────────────────────────────
 import { registerImage } from '../three/graphics/store.js';
