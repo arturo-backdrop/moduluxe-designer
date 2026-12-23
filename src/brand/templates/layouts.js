@@ -12,13 +12,16 @@ import { lum } from './color.js';
 
 /** Content frame of a picture: the whole canvas minus the pole faces at its ends (text and logo never go on a pole). */
 const frame = (c) => R(c.padL || 0, 0, c.W - (c.padL || 0) - (c.padR || 0), c.H);
+/** heroLogo with the look's logo boost (a bigger logo on towers, counters, headers and doors). */
+const big = (c, ctx, r, g, o = {}) => heroLogo(c, r, g, ctx.look.logo > 1 ? { ...o, k: (o.k || 0.42) * ctx.look.logo, max: 0.9 } : o);
 const shortHead = (c) => { const t = (c.b.tagline || '').trim(); return !!t && t.split(/\s+/).length <= P.maxWords; };
 
 /** The wall that carries the message (once per booth). */
 function messageWall(c, ctx, o) {
   const wide = o.kind === 'wall', f = frame(c), m = mg(c) * (wide ? 1.5 : 1);
-  if (ctx.photo && c.b.heroes.length) {
-    const { i } = ctx.takeHero(true);
+  const first = ctx.photo ? ctx.takeHero(true) : null;
+  if (first) {
+    const { i } = first;
     if (wide) {
       // photo with headline only when the tower or header already carries the logo; otherwise logo + headline
       if (ctx.logoCarrier && shortHead(c)) { photo(c, { mode: 'headline', px: 0.42, i }); return 'wall-photo-headline'; }
@@ -26,7 +29,7 @@ function messageWall(c, ctx, o) {
     }
     photo(c, { mode: 'lockup', px: 0.17, area: Math.pow(c.K * 0.3, 2), i }); return 'panel-photo-lockup';
   }
-  const g = tone(c, ctx.tone); paintGround(c, R(0, 0, c.W, c.H), 'ribbon', g);
+  const g = tone(c, ctx.tone); paintGround(c, R(0, 0, c.W, c.H), ctx.photo ? 'solid' : 'ribbon', g);
   if (wide) lockup(c, R(f.x + m, m * 0.8, f.w * 0.6, c.H * 0.5), { ink: ink(g), bg: g, px: 0.36, area: Math.pow(c.K * 0.5, 2) });
   else lockup(c, R(f.x + m, m * 1.3, f.w - m * 2, c.H * 0.5), { ink: ink(g), bg: g, px: 0.17, area: Math.pow(c.K * 0.34, 2) });
   return wide ? 'wall-ribbon-lockup' : 'panel-ribbon-lockup';
@@ -41,20 +44,21 @@ function quietWall(c, ctx) {
 function tower(c, ctx) {
   const t = c.H / 3, g = tone(c, ctx.tone), f = frame(c);
   const segs = c.segs || [f];                                   // a tower wrapped all the way around has one segment per face: the logo goes on each
-  const logos = () => segs.forEach((sg) => heroLogo(c, R(sg.x, 0, sg.w, t), g));
+  const logos = () => segs.forEach((sg) => big(c, ctx, R(sg.x, 0, sg.w, t), g));
   if (ctx.photo) {
-    const h = ctx.takeHero(false);
+    const h = ctx.look.towerBody === 'navy' ? null : ctx.takeHero(false);
     if (h) { sub(c, R(0, t, c.W, t * 2), (k) => photo(k, { mode: 'clean', i: h.i, variant: h.variant })); solid(c, R(0, 0, c.W, t), g); logos(); return c.segs ? 'tower-wrapped-photo' : 'tower-solid-photo'; }
+    if (ctx.look.towerBody === 'navy') { solid(c, R(0, t, c.W, t * 2), c.b.primary); solid(c, R(0, 0, c.W, t), g); logos(); return 'tower-navy'; }
     solid(c, R(0, 0, c.W, c.H), g); logos(); return 'tower-solid';
   }
   paintGround(c, R(0, 0, c.W, c.H), 'ribbon', g); logos(); return 'tower-ribbon';
 }
-function header(c, ctx) { const g = tone(c, ctx.tone), f = frame(c); solid(c, R(0, 0, c.W, c.H), g); heroLogo(c, R(f.x, c.H * 0.14, f.w, c.H * 0.72), g, { k: 0.7, max: 0.6 }); return 'header-logo'; }
+function header(c, ctx) { const g = tone(c, ctx.tone), f = frame(c); solid(c, R(0, 0, c.W, c.H), g); big(c, ctx, R(f.x, c.H * 0.14, f.w, c.H * 0.72), g, { k: 0.7, max: 0.6 }); return 'header-logo'; }
 /** Counter front: the biggest logo. It contrasts with the wall behind it: a light brand color turns near-black. */
 function counterFront(c, ctx) {
   const g = tone(c, lum(c.b.primary) > 0.75 ? 'dark' : ctx.tone);
   if (!ctx.photo) { paintGround(c, R(0, 0, c.W, c.H), 'ribbon', g, { per: 1.3 }); heroLogo(c, R(0, c.H * 0.06, c.W, c.H * 0.56), g, { k: 0.5 }); return 'counter-ribbon-logo'; }
-  solid(c, R(0, 0, c.W, c.H), g); heroLogo(c, R(0, 0, c.W, c.H), g); return 'counter-logo';
+  solid(c, R(0, 0, c.W, c.H), g); big(c, ctx, R(0, 0, c.W, c.H), g); return 'counter-logo';
 }
 /** Sides carry no logo: plain color, near-black, or the ribbon continuing from the front. */
 function side(c, ctx, o) {

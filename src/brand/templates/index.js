@@ -19,6 +19,9 @@ import { paintObject } from './layouts.js';
 
 export { TUNE };
 
+/** Dev-only knobs to compare looks side by side (set window.__brandLook before running the flow). Defaults = the current rules. */
+const DEFAULT_LOOK = { logo: 1, towerBody: 'photo', photoFirst: 'wall' };
+
 let fontsReady = null;
 /** The canvas needs the page font loaded before it draws text. */
 export function ensureFonts() {
@@ -156,14 +159,14 @@ export async function renderDesign({ surfaces, brand, assets, style = 'mix', kee
   // booth-wide decisions
   const photo = b.heroes.length > 0;
   const darkRibbon = !photo && lum(b.primary) < 0.15;                       // a very dark brand color: near-black ground, the brand color as light
+  const look = { ...DEFAULT_LOOK, ...(typeof window !== 'undefined' && window.__brandLook ? window.__brandLook : {}) };
   const ctx = {
-    photo, tone: darkRibbon ? 'dark' : 'brand',
+    look, photo, tone: darkRibbon ? 'dark' : 'brand',
     logoCarrier: objs.some((o) => o.kind === 'tower' || o.kind === 'header'),
     heroNext: 0,
     // A photo is used ONCE in a booth (Arturo 2026-12-22). The message wall takes the best one, then the biggest surfaces (towers, walls) in size order;
     // when the photos run out the rest stays plain color / ribbon.
     takeHero(first) {
-      if (first) { this.heroNext = Math.max(this.heroNext, 1); return b.heroes.length ? { i: 0, variant: 0 } : null; }
       return this.heroNext < b.heroes.length ? { i: this.heroNext++, variant: 0 } : null;
     },
   };
@@ -171,7 +174,8 @@ export async function renderDesign({ surfaces, brand, assets, style = 'mix', kee
   const main = objs.find((o) => (o.kind === 'wall' || o.kind === 'panel') && o.coreW >= TUNE.HEADLINE_MIN_W && !o.parts.every((p) => /^(back|left|right)/.test(p.s.face || '')));
   if (main) main.main = true;
   // message wall first so it gets the best photo, then the rest in size order
-  const order = [...objs].sort((a, c) => (c.main ? 1 : 0) - (a.main ? 1 : 0));
+  const rank = (o) => (look.photoFirst === 'tower' ? (o.kind === 'tower' ? 2 : o.main ? 1 : 0) : (o.main ? 1 : 0));
+  const order = [...objs].sort((a, c) => rank(c) - rank(a));
 
   for (const o of order) {
     const pm = Math.min(TUNE.MAX_PM, TUNE.MAX_CARD_PX / Math.max(o.w, o.h, 0.1));
