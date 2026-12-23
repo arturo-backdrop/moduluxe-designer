@@ -126,7 +126,7 @@ function makeBrand(brand, assets, style, notes) {
  *   brand     { primaryColor, secondaryColor, companyName, tagLine, … }
  *   assets    { logo: {img,w,h}|null, heroes: [{img,w,h}] }  (already loaded)
  *   keepScenes  also return each whole scene picture in plan[i].canvas (the dev gallery shows them)
- *   style     'mix' (default) | 'logo' (no photos) | 'photos' (photos on every wall that can take one, reusing them if there are few)
+ *   style     'mix' (default) | 'logo' (no photos) | 'photos' (same as mix: each photo once, on the biggest surfaces)
  * @returns { slices: Map(key -> canvas), plan: [{ kind, recipe, hero, w, h, keys, mainScene }], notes: [string], palette }
  */
 export async function renderDesign({ surfaces, brand, assets, style = 'mix', keepScenes = false }) {
@@ -160,13 +160,11 @@ export async function renderDesign({ surfaces, brand, assets, style = 'mix', kee
     photo, tone: darkRibbon ? 'dark' : 'brand',
     logoCarrier: objs.some((o) => o.kind === 'tower' || o.kind === 'header'),
     heroNext: 0,
-    // first call (the message wall) takes the best photo; the others take the next ones. There are usually fewer photos than walls, and a flat wall
-    // next to a photo wall looks unfinished, so photos are reused with a different crop (variant) instead of leaving the wall plain.
+    // A photo is used ONCE in a booth (Arturo 2026-12-22). The message wall takes the best one, then the biggest surfaces (towers, walls) in size order;
+    // when the photos run out the rest stays plain color / ribbon.
     takeHero(first) {
-      if (!b.heroes.length) return null;
-      if (first) { this.heroNext = Math.max(this.heroNext, 1); return { i: 0, variant: 0 }; }
-      const n = this.heroNext++;
-      return { i: n % b.heroes.length, variant: Math.floor(n / b.heroes.length) };
+      if (first) { this.heroNext = Math.max(this.heroNext, 1); return b.heroes.length ? { i: 0, variant: 0 } : null; }
+      return this.heroNext < b.heroes.length ? { i: this.heroNext++, variant: 0 } : null;
     },
   };
   // the message goes on ONE wall: the biggest front wall at least HEADLINE_MIN_W wide

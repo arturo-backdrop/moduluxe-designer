@@ -35,7 +35,7 @@ Fixtures live in `src/brand/gallery/fixtures.json`; "Tower + wall + pole + count
 ## Known gaps
 
 * Font is Figtree (the app font), not Montserrat as in the lab.
-* Photos are reused (another crop) when there are fewer photos than walls, so no wall is left flat next to a photo wall; a side face at least 0.6 m wide and 1 m tall counts as a wall.
+* Each photo is used ONCE per booth (Arturo, 2026-12-22): the message wall takes the best one, then towers and the biggest walls in size order; when photos run out the rest is plain color or ribbon. A side face at least 0.6 m wide and 1 m tall counts as a wall.
 * Towers whose faces meet at corners are one print wrapped around the column (one long strip, each face takes its slice), with the logo on the colored top of every face.
 * Panel sides do not yet continue the photo (they are plain brand color, which the rules allow).
 * The "light wall + dark counter" booth style from the lab is not a style of its own; a light brand color just turns the counter near-black.
